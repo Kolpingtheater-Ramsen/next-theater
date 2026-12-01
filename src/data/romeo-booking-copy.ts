@@ -1,0 +1,1 @@
+export const ROMEO_BOOKING_INTRO = 'Wähle deinen Wunschtermin und sichere dir kostenlos feste Sitzplätze für „Romeo & Julia – Ein Minidrama“ im Pfarrheim. Dauer des Stückes ca. 50 Minuten ohne Pause. Dein digitales Ticket erhältst du nach deiner kostenlosen Reservierung direkt per E-Mail.'

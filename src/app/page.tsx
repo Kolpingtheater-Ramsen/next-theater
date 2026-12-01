@@ -9,6 +9,7 @@ import Link from 'next/link'
 import teamData from '@/data/team.json'
 import timeline from '@/data/timeline.json'
 import romeoFaq from '@/data/romeo-faq.json'
+import { ROMEO_BOOKING_INTRO } from '@/data/romeo-booking-copy'
 import { bookingHref } from '@/lib/winter-release'
 import {
   getWinterReleaseState,
@@ -395,7 +396,7 @@ export default async function Home({ searchParams }: HomeProps) {
               <div className='hairline-gold w-24 mt-5' />
               <p className='mt-4 text-site-100/85 text-sm sm:text-base max-w-xl leading-relaxed'>
                 {bookingLive
-                  ? 'Wähle deinen Wunschtermin und sichere dir kostenlos feste Sitzplätze für „Romeo & Julia – Ein Minidrama“ im Pfarrheim. Dauer des Stückes ca. 50 Minuten ohne Pause. Dein digitales Ticket erhältst du nach deiner kostenlosen Reservierung direkt per E-Mail.'
+                  ? ROMEO_BOOKING_INTRO
                   : 'Die kostenlose Online-Sitzplatzreservierung für „Romeo & Julia – Ein Minidrama“ startet am 1. Dezember 2026 um 00:00 Uhr. Dauer des Stückes ca. 50 Minuten ohne Pause. Dein digitales Ticket erhältst du nach deiner kostenlosen Reservierung direkt per E-Mail.'}
               </p>
             </div>

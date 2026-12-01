@@ -11,6 +11,7 @@ import ConfirmDialog from '@/components/booking/ConfirmDialog'
 import SeatWarning from '@/components/booking/SeatWarning'
 import TicketSupportNotice from '@/components/booking/TicketSupportNotice'
 import WinterReleaseRefresh from '@/components/WinterReleaseRefresh'
+import { ROMEO_BOOKING_INTRO } from '@/data/romeo-booking-copy'
 import type { SeatPolicyResult } from '@/lib/seat-policy'
 import { formatDay } from '@/lib/tickets'
 import { isRomeoJuliaPerformance } from '@/lib/winter-release'
@@ -125,6 +126,8 @@ export default function BookingFlow({ forGuest = false, preview = false }: { for
   const [mainTitle, subtitleFromTitle] = activeTitle.split(' – ')
   const durationMinutes = play?.duration_minutes ?? plays[0]?.duration_minutes ?? 50
   const showPoster = step === 'date' && (!plays.length || isRomeoJuliaPerformance(plays[0].id))
+  const activeId = play?.id ?? plays[0]?.id
+  const showPublicRomeoIntro = !forGuest && (!activeId || isRomeoJuliaPerformance(activeId))
   const stepTitle = {
     date: forGuest ? 'Für welche Vorstellung reservierst du?' : 'Wann kommst du ins Theater?',
     seats: forGuest ? 'Wähle die Plätze' : 'Such dir deine Plätze aus',
@@ -142,7 +145,11 @@ export default function BookingFlow({ forGuest = false, preview = false }: { for
         <p className='ticket-eyebrow'>Kolpingtheater Ramsen · Kreativbühne</p>
         <h1 className='ticket-heading'>{mainTitle}</h1>
         <p className='ticket-subtitle'>{subtitleFromTitle || 'Ein Minidrama'} · Dauer ca. {durationMinutes} Minuten</p>
-        <p className='ticket-muted'>Unsere verkürzte Bühnenfassung (ca. {durationMinutes} Minuten) – nicht die abendfüllende Originalversion. Deine festen Sitzplätze warten auf dich.</p>
+        <p className='ticket-muted'>
+          {showPublicRomeoIntro
+            ? ROMEO_BOOKING_INTRO
+            : <>Unsere verkürzte Bühnenfassung (ca. {durationMinutes} Minuten) – nicht die abendfüllende Originalversion. Deine festen Sitzplätze warten auf dich.</>}
+        </p>
       </div>
       <span className='ticket-badge'>Eintritt frei</span>
     </header>

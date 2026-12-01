@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
 const source = readFileSync(new URL('../src/app/page.tsx', import.meta.url), 'utf8')
+const bookingSource = readFileSync(new URL('../src/app/booking/BookingFlow.tsx', import.meta.url), 'utf8')
 const aboutSource = readFileSync(new URL('../src/app/about/page.tsx', import.meta.url), 'utf8')
 const pressSource = readFileSync(new URL('../src/app/presse/page.tsx', import.meta.url), 'utf8')
 const timeline = JSON.parse(readFileSync(new URL('../src/data/timeline.json', import.meta.url), 'utf8'))
@@ -38,6 +39,12 @@ test('homepage preserves the historical productions and repertoire', () => {
   assert.match(source, /Alle Galerien/)
   assert.match(source, /<Marquee items=\{marqueeItems\}/)
   assert.match(source, /<FeaturedProductions items=\{featuredItems\}/)
+})
+
+test('public booking reuses the homepage reservation introduction', () => {
+  assert.match(source, /bookingLive\s*\? ROMEO_BOOKING_INTRO\s*:/)
+  assert.match(bookingSource, /<p className='ticket-muted'>\s*\{showPublicRomeoIntro\s*\? ROMEO_BOOKING_INTRO\s*:/)
+  assert.match(bookingSource, /showPublicRomeoIntro = !forGuest\b/)
 })
 
 test('homepage renders the Romeo & Julia FAQ and omits the legacy Creepshow FAQ', () => {
