@@ -11,7 +11,6 @@ import ConfirmDialog from '@/components/booking/ConfirmDialog'
 import SeatWarning from '@/components/booking/SeatWarning'
 import TicketSupportNotice from '@/components/booking/TicketSupportNotice'
 import WinterReleaseRefresh from '@/components/WinterReleaseRefresh'
-import { ROMEO_BOOKING_INTRO } from '@/data/romeo-booking-copy'
 import type { SeatPolicyResult } from '@/lib/seat-policy'
 import { formatDay } from '@/lib/tickets'
 import { isRomeoJuliaPerformance } from '@/lib/winter-release'
@@ -127,7 +126,7 @@ export default function BookingFlow({ forGuest = false, preview = false }: { for
   const durationMinutes = play?.duration_minutes ?? plays[0]?.duration_minutes ?? 50
   const showPoster = step === 'date' && (!plays.length || isRomeoJuliaPerformance(plays[0].id))
   const activeId = play?.id ?? plays[0]?.id
-  const showPublicRomeoIntro = !forGuest && (!activeId || isRomeoJuliaPerformance(activeId))
+  const isPublicRomeoBooking = !forGuest && (!activeId || isRomeoJuliaPerformance(activeId))
   const stepTitle = {
     date: forGuest ? 'Für welche Vorstellung reservierst du?' : 'Wann kommst du ins Theater?',
     seats: forGuest ? 'Wähle die Plätze' : 'Such dir deine Plätze aus',
@@ -144,12 +143,8 @@ export default function BookingFlow({ forGuest = false, preview = false }: { for
       <div>
         <p className='ticket-eyebrow'>Kolpingtheater Ramsen · Kreativbühne</p>
         <h1 className='ticket-heading'>{mainTitle}</h1>
-        <p className='ticket-subtitle'>{subtitleFromTitle || 'Ein Minidrama'} · Dauer ca. {durationMinutes} Minuten</p>
-        <p className='ticket-muted'>
-          {showPublicRomeoIntro
-            ? ROMEO_BOOKING_INTRO
-            : <>Unsere verkürzte Bühnenfassung (ca. {durationMinutes} Minuten) – nicht die abendfüllende Originalversion. Deine festen Sitzplätze warten auf dich.</>}
-        </p>
+        <p className='ticket-subtitle'>{subtitleFromTitle || 'Ein Minidrama'} · Dauer ca. {durationMinutes} Minuten{isPublicRomeoBooking ? ' ohne Pause' : ''}</p>
+        {!isPublicRomeoBooking && <p className='ticket-muted'>Unsere verkürzte Bühnenfassung (ca. {durationMinutes} Minuten) – nicht die abendfüllende Originalversion. Deine festen Sitzplätze warten auf dich.</p>}
       </div>
       <span className='ticket-badge'>Eintritt frei</span>
     </header>
@@ -167,6 +162,7 @@ export default function BookingFlow({ forGuest = false, preview = false }: { for
     </ol>
     {step !== 'date' && <button type='button' className='ticket-back' disabled={busy} onClick={() => go(step === 'details' ? 'seats' : 'date')}>← {step === 'details' ? 'Zurück zu deinen Plätzen' : 'Anderen Termin wählen'}</button>}
     <h2 className='ticket-section-title' ref={heading} tabIndex={-1}>{stepTitle[step]}</h2>
+    {step === 'date' && isPublicRomeoBooking && <p className='ticket-muted mb-4'>Pfarrheim in Ramsen (Klosterhof 7)</p>}
     {play && step !== 'date' && <p className='ticket-muted'>{formatDay(play.date, true)} · {play.time} Uhr</p>}
     {error && <div className='ticket-error' role='alert' id='ticket-server-error'>{error}{step === 'date' && <button className='ticket-back block' onClick={loadPlays}>Erneut versuchen</button>}</div>}
     {step === 'date' && <>

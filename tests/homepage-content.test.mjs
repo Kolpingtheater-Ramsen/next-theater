@@ -41,10 +41,12 @@ test('homepage preserves the historical productions and repertoire', () => {
   assert.match(source, /<FeaturedProductions items=\{featuredItems\}/)
 })
 
-test('public booking reuses the homepage reservation introduction', () => {
-  assert.match(source, /bookingLive\s*\? ROMEO_BOOKING_INTRO\s*:/)
-  assert.match(bookingSource, /<p className='ticket-muted'>\s*\{showPublicRomeoIntro\s*\? ROMEO_BOOKING_INTRO\s*:/)
-  assert.match(bookingSource, /showPublicRomeoIntro = !forGuest\b/)
+test('public booking leaves the repeated reservation teaser on the homepage only', () => {
+  assert.doesNotMatch(bookingSource, /ROMEO_BOOKING_INTRO|Wähle deinen Wunschtermin/)
+  assert.match(source, /Wähle deinen Wunschtermin und sichere dir kostenlos feste Sitzplätze/)
+  assert.match(bookingSource, /<p className='ticket-subtitle'>[^\n]*\{durationMinutes\} Minuten[^\n]*ohne Pause/)
+  assert.match(bookingSource, /<span className='ticket-badge'>Eintritt frei<\/span>/)
+  assert.match(bookingSource, /<p[^>]*>Pfarrheim in Ramsen \(Klosterhof 7\)<\/p>/)
 })
 
 test('homepage renders the Romeo & Julia FAQ and omits the legacy Creepshow FAQ', () => {
