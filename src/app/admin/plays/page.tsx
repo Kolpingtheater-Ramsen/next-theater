@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import AdminSheet from '@/components/admin/AdminSheet'
 import { useAdminData, type AdminPlay } from '@/components/admin/useAdminData'
-import { guestCounts } from '@/lib/admin-guests'
+import { guestCounts, performanceColor } from '@/lib/admin-guests'
 
 type Form = { id: string | null; title: string; date: string; time: string; total_seats: string }
 const empty: Form = { id: null, title: '', date: '', time: '', total_seats: '78' }
@@ -69,7 +69,7 @@ export default function PerformancesPage() {
         {plays.map(play => {
           const seats = guestCounts(bookings.filter(booking => booking.play_id === play.id)).seats
           return (
-            <li key={play.id}>
+            <li key={play.id} style={{ '--c': performanceColor(plays, play.id) } as React.CSSProperties}>
               <div>
                 <strong>{play.display_date}</strong>
                 <span>{play.title}</span>

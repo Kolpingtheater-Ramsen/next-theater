@@ -175,6 +175,7 @@ export async function GET(request: NextRequest) {
       checked_in_at: row.checked_in_at ? String(row.checked_in_at) : null,
       // Needed to cancel a booking without overwriting a concurrent change.
       version: Number(row.version) || 0,
+      email_status: String(row.email_status || 'unknown'),
       seats: row.seat_numbers ? String(row.seat_numbers).split(',').map(Number) : [],
       play: {
         id: String(row.play_id),

@@ -10,7 +10,7 @@ const load = async entry => {
   return import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`)
 }
 const guests = await load('src/lib/admin-guests.ts')
-const { loadAdminStats } = await load('src/lib/admin-stats.ts')
+const { loadStatsData, summarize } = await load('src/lib/admin-stats.ts')
 const { deleteCancelledBooking } = await load('src/lib/db.ts')
 
 test('door search ignores umlaut spelling and word order, and finds seats', () => {
@@ -49,18 +49,39 @@ function fixture(t) {
   return { db, sqlite, book }
 }
 
-test('statistics count bookings once and guests per seat', async t => {
-  const { db, book } = fixture(t)
+test('statistics count bookings once, guests per seat, and expose no personal data', async t => {
+  const { db, sqlite, book } = fixture(t)
   book('arrived', 'checked_in', 3)
   book('expected', 'confirmed', 2)
   book('gone', 'cancelled', 0)
-  const stats = await loadAdminStats(db)
-  assert.deepEqual(stats.summary, { bookings: 2, seats: 5, arrivedGuests: 3, cancellations: 1, avgGroupSize: 2.5 })
-  const play = stats.plays.find(item => item.play_id === 'p')
-  assert.deepEqual([play.bookings, play.seats, play.arrived_guests, play.cancellations], [2, 5, 3, 1])
-  const empty = stats.plays.find(item => item.play_id !== 'p')
-  assert.deepEqual([empty.bookings, empty.seats, empty.arrived_guests, empty.cancellations], [0, 0, 0, 0])
-  assert.equal(stats.days.reduce((sum, day) => sum + day.seats, 0), 5)
+  sqlite.prepare("UPDATE bookings SET created_at = '2029-12-01 23:30:00', email = 'Same@example.invalid'").run()
+  sqlite.prepare("UPDATE bookings SET checked_in_at = '2030-01-01 18:10:00' WHERE id = 'arrived'").run()
+  const data = await loadStatsData(db)
+  assert.doesNotMatch(JSON.stringify(data.bookings), /example|arrived|expected/i)
+  const stats = summarize(data, 'p', Date.parse('2029-12-02T12:00:00Z'))
+  const { bookings, seats, arrivedSeats, cancellations, avgGroup, free, guests: people, repeatGuests, newSeats } = stats.totals
+  assert.deepEqual([bookings, seats, arrivedSeats, cancellations, avgGroup, free], [2, 5, 3, 1, 2.5, 73])
+  assert.deepEqual([people, repeatGuests, newSeats], [1, 1, 5])
+  // 23:30 UTC is already the next day in Ramsen.
+  assert.deepEqual(stats.days.map(day => [day.date, day.seats, day.cumulative]), [['2029-12-02', 5, [5]]])
+  assert.equal(stats.hours[0].bookings, 2)
+  assert.equal(stats.weekdays.find(day => day.label === 'So').bookings, 2)
+  assert.deepEqual(stats.groupSizes.map(group => group.bookings), [0, 1, 1, 0, 0])
+  assert.deepEqual(stats.leadTimes.filter(bin => bin.bookings).map(bin => [bin.label, bin.bookings]), [['28+', 2]])
+  // Check-in at 19:10 local time, 20 minutes before the 19:30 start.
+  assert.equal(stats.arrivals.median, -20)
+  assert.equal(stats.arrivals.bins.find(bin => bin.from === -20).guests, 3)
+  assert.equal(stats.rows.reduce((total, row) => total + row.taken, 0), 5)
+  assert.equal(stats.rows.reduce((total, row) => total + row.available, 0), 78)
+})
+
+test('statistics cope with performances that have no bookings', async t => {
+  const { db } = fixture(t)
+  const stats = summarize(await loadStatsData(db))
+  assert.equal(stats.totals.bookings, 0)
+  assert.equal(stats.totals.avgGroup, 0)
+  assert.deepEqual(stats.days, [])
+  assert.equal(stats.arrivals.median, null)
 })
 
 test('only cancelled bookings can be deleted, and not before Wallet knows', async t => {

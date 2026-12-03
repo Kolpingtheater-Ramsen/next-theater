@@ -6,13 +6,13 @@ import AdminSheet from '@/components/admin/AdminSheet'
 import PerformancePicker from '@/components/admin/PerformancePicker'
 import SeatMap from '@/components/admin/SeatMap'
 import { useAdminData } from '@/components/admin/useAdminData'
-import { byName, databaseTime, guestCounts, matchesGuest, seatList } from '@/lib/admin-guests'
+import { byName, databaseTime, guestCounts, initials, matchesGuest, performanceColor, seatList } from '@/lib/admin-guests'
 import { hasStarted } from '@/lib/tickets'
 
 type Confirm = 'cancel' | 'delete' | null
 
 const statusPill = {
-  confirmed: { label: 'Reserviert', tone: 'neutral' },
+  confirmed: { label: 'Reserviert', tone: 'info' },
   checked_in: { label: 'Da', tone: 'ok' },
   cancelled: { label: 'Storniert', tone: 'bad' },
 } as const
@@ -129,16 +129,20 @@ export default function BookingsPage() {
       </div>
 
       {loading ? <p className='admin-empty'>Lade Buchungen …</p>
-        : showMap && play ? <SeatMap capacity={play.total_seats} bookings={selected} onSelect={show} />
+        : showMap && play ? <SeatMap capacity={play.total_seats} bookings={selected} color={performanceColor(plays, play.id)} onSelect={show} />
         : list.length === 0 ? <p className='admin-empty'>{query.trim() ? 'Nichts gefunden.' : cancelled ? 'Keine Stornierungen.' : 'Noch keine Buchungen.'}</p>
         : (
           <ul className='admin-bookings'>
             {list.map(booking => (
-              <li key={booking.id}>
+              <li key={booking.id} style={{ '--c': performanceColor(plays, booking.play_id) } as React.CSSProperties}>
                 <button type='button' onClick={() => show(booking.id)}>
+                  <i className='admin-avatar' aria-hidden='true'>{initials(booking.name)}</i>
                   <span className='admin-booking-who'><strong>{booking.name}</strong><small>{booking.email}</small></span>
                   <span className='admin-booking-what'><b>{seatList(booking.seats) || '—'}</b><small>{booking.play?.display_date}</small></span>
-                  <span className='admin-pill' data-tone={statusPill[booking.status].tone}>{statusPill[booking.status].label}</span>
+                  <span className='admin-booking-state'>
+                    <span className='admin-pill' data-tone={statusPill[booking.status].tone}>{statusPill[booking.status].label}</span>
+                    {booking.email_status === 'failed' && <span className='admin-pill' data-tone='bad'>Mail fehlt</span>}
+                  </span>
                 </button>
               </li>
             ))}
@@ -155,6 +159,7 @@ export default function BookingsPage() {
               <div><dt>Vorstellung</dt><dd>{open.play?.display_date}</dd></div>
               <div><dt>Plätze</dt><dd>{seatList(open.seats) || 'wieder freigegeben'}</dd></div>
               <div><dt>Status</dt><dd>{statusPill[open.status].label}</dd></div>
+              {open.email_status === 'failed' && <div><dt>Ticketmail</dt><dd>Versand fehlgeschlagen</dd></div>}
               <div><dt>Gebucht am</dt><dd>{databaseTime(open.created_at).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })}</dd></div>
             </dl>
 

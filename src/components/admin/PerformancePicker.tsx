@@ -1,19 +1,21 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import type { AdminPlay } from './useAdminData'
+import type { Play } from '@/types/database'
+import { performanceColor } from '@/lib/admin-guests'
 
-type Props = {
-  plays: AdminPlay[]
+type PickerPlay = Pick<Play, 'id' | 'date' | 'time'>
+type Props<T extends PickerPlay> = {
+  plays: T[]
   selected: string
   onSelect: (id: string) => void
-  detail: (play: AdminPlay) => string
+  detail: (play: T) => string
   allDetail?: string
 }
 
 const day = new Intl.DateTimeFormat('de-DE', { timeZone: 'UTC', weekday: 'short', day: '2-digit', month: '2-digit' })
 
-export default function PerformancePicker({ plays, selected, onSelect, detail, allDetail }: Props) {
+export default function PerformancePicker<T extends PickerPlay>({ plays, selected, onSelect, detail, allDetail }: Props<T>) {
   const box = useRef<HTMLDivElement>(null)
   // On a phone the preselected performance may be outside the visible part of the row.
   useEffect(() => {
@@ -29,7 +31,8 @@ export default function PerformancePicker({ plays, selected, onSelect, detail, a
         </button>
       )}
       {plays.map(play => (
-        <button key={play.id} type='button' aria-pressed={selected === play.id} onClick={() => onSelect(play.id)}>
+        <button key={play.id} type='button' aria-pressed={selected === play.id} onClick={() => onSelect(play.id)}
+          style={{ '--c': performanceColor(plays, play.id) } as React.CSSProperties}>
           <span>{day.format(new Date(`${play.date}T12:00:00Z`))}</span>
           <strong>{play.time}</strong>
           <small>{detail(play)}</small>

@@ -8,7 +8,7 @@ import SeatMap from '@/components/admin/SeatMap'
 import TicketScanner from '@/components/admin/TicketScanner'
 import { useAdminData } from '@/components/admin/useAdminData'
 import { extractAdminTicketCode } from '@/lib/admin-ticket-code'
-import { byName, currentPerformance, databaseTime, guestCounts, matchesGuest, seatList } from '@/lib/admin-guests'
+import { byName, currentPerformance, databaseTime, guestCounts, initials, matchesGuest, performanceColor, seatList } from '@/lib/admin-guests'
 
 type Filter = 'open' | 'in' | 'all'
 type Sheet =
@@ -107,7 +107,9 @@ export default function AdmissionPage() {
   const sheetGuest = sheet?.kind === 'guest' ? sheet.found || bookings.find(booking => booking.id === sheet.id) : undefined
 
   const row = (booking: BookingWithSeats) => (
-    <li key={booking.id} className='admin-guest' data-state={booking.status}>
+    <li key={booking.id} className='admin-guest' data-state={booking.status}
+      style={{ '--c': performanceColor(plays, booking.play_id) } as React.CSSProperties}>
+      <i className='admin-avatar' aria-hidden='true'>{initials(booking.name)}</i>
       <button type='button' className='admin-guest-main' onClick={() => openGuest(booking.id)}>
         <strong>{booking.name}</strong>
         <span><b>{seatList(booking.seats) || 'keine Plätze'}</b>{booking.seats.length > 0 && ` · ${booking.seats.length} ${booking.seats.length === 1 ? 'Person' : 'Personen'}`}</span>
@@ -173,7 +175,7 @@ export default function AdmissionPage() {
       </div>
 
       {loading ? <p className='admin-empty'>Lade Gästeliste …</p>
-        : !searching && view === 'map' && play ? <SeatMap capacity={play.total_seats} bookings={guests} onSelect={openGuest} />
+        : !searching && view === 'map' && play ? <SeatMap capacity={play.total_seats} bookings={guests} color={performanceColor(plays, play.id)} onSelect={openGuest} />
         : list.length ? <ul className='admin-guests'>{list.map(row)}</ul>
         : !code && <p className='admin-empty'>
             {searching ? 'Niemand mit diesem Namen in dieser Vorstellung.'
@@ -187,7 +189,8 @@ export default function AdmissionPage() {
           <h2>In einer anderen Vorstellung gebucht</h2>
           <ul className='admin-guests'>
             {elsewhere.map(booking => (
-              <li key={booking.id} className='admin-guest'>
+              <li key={booking.id} className='admin-guest' style={{ '--c': performanceColor(plays, booking.play_id) } as React.CSSProperties}>
+                <i className='admin-avatar' aria-hidden='true'>{initials(booking.name)}</i>
                 <div className='admin-guest-main'>
                   <strong>{booking.name}</strong>
                   <span>{booking.play?.display_date} · {seatList(booking.seats) || 'storniert'}</span>

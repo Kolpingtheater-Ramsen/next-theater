@@ -2,29 +2,65 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import type { AdminStats } from '@/lib/admin-stats'
+import {
+  Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
+} from 'recharts'
+import ChartCard, { DataTable } from '@/components/admin/ChartCard'
+import PerformancePicker from '@/components/admin/PerformancePicker'
+import { performanceColor, shortPerformance } from '@/lib/admin-guests'
+import { summarize, WEEKDAYS, type StatsData } from '@/lib/admin-stats'
+import { BLOCKED_SEATS, SEATS_PER_ROW, seatLabel } from '@/lib/tickets'
 
-const short = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', timeZone: 'UTC' })
+const number = (value: number, digits = 0) => value.toLocaleString('de-DE', { maximumFractionDigits: digits })
+const percent = (value: number) => `${number(value * 100)} %`
+const shortDay = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', timeZone: 'UTC' })
 
-// "So, 27.12.2026 · 17:00 Uhr" on two short lines, so the table fits a phone.
-const compact = (label: string) => label.replace(/(\d\d\.\d\d\.)\d{4}/, '$1').replace(/ Uhr$/, '').split(' · ')
+const axis = { stroke: 'var(--admin-line)', tick: { fill: 'var(--admin-muted)', fontSize: 11 }, tickLine: false } as const
+const grid = <CartesianGrid vertical={false} stroke='var(--admin-line)' />
+const tooltip = {
+  cursor: { fill: 'var(--admin-line)', opacity: 0.35 },
+  contentStyle: { background: 'var(--color-site-900)', border: '1px solid var(--admin-line)', borderRadius: 10, fontSize: 13 },
+  itemStyle: { color: 'var(--color-site-50)', padding: 0 },
+  labelStyle: { color: 'var(--admin-muted)' },
+} as const
 
-// Days without a reservation still take up space, otherwise the time axis lies.
-function withEmptyDays(days: AdminStats['days']) {
-  if (!days.length) return []
-  const seats = new Map(days.map(day => [day.date, day.seats]))
-  const result: AdminStats['days'] = []
-  for (let time = Date.parse(`${days[0].date}T12:00:00Z`); time <= Date.parse(`${days.at(-1)!.date}T12:00:00Z`); time += 86_400_000) {
-    const date = new Date(time).toISOString().slice(0, 10)
-    result.push({ date, seats: seats.get(date) || 0 })
-  }
-  return result
+function Chart({ children, tall }: { children: React.ReactElement; tall?: boolean }) {
+  return <div className='admin-chart' data-tall={tall || undefined}><ResponsiveContainer width='100%' height='100%'>{children}</ResponsiveContainer></div>
+}
+
+// One series of counts. It wears the colour of the performance being looked at.
+function Counts({ data, x, y = 'bookings', name = 'Buchungen', color, interval }: {
+  data: object[]; x: string; y?: string; name?: string; color: string; interval?: number
+}) {
+  return (
+    <Chart>
+      <BarChart data={data} margin={{ top: 8, right: 4, bottom: 0, left: -26 }}>
+        {grid}
+        <XAxis dataKey={x} interval={interval ?? 'preserveStartEnd'} {...axis} />
+        <YAxis allowDecimals={false} {...axis} axisLine={false} />
+        <Tooltip {...tooltip} />
+        <Bar dataKey={y} name={name} fill={color} radius={[4, 4, 0, 0]} maxBarSize={40} />
+      </BarChart>
+    </Chart>
+  )
+}
+
+function Tile({ label, value, note, hue, share }: { label: string; value: string; note: string; hue: string; share?: number }) {
+  return (
+    <div className='admin-tile' style={{ '--c': hue } as React.CSSProperties}>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+      <small>{note}</small>
+      {share !== undefined && <div className='admin-meter' aria-hidden='true'><i style={{ width: `${Math.min(100, share * 100)}%` }} /></div>}
+    </div>
+  )
 }
 
 export default function StatisticsPage() {
   const router = useRouter()
-  const [stats, setStats] = useState<AdminStats | null>(null)
+  const [data, setData] = useState<StatsData | null>(null)
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null)
+  const [playId, setPlayId] = useState('all')
   const [error, setError] = useState('')
 
   const load = useCallback(async () => {
@@ -32,9 +68,10 @@ export default function StatisticsPage() {
     try {
       const response = await fetch('/api/admin/analytics', { cache: 'no-store' })
       if (response.status === 401) { router.replace('/admin'); return }
-      const result = await response.json() as { success?: boolean; data?: AdminStats; error?: string }
-      if (!result.success || !result.data) throw new Error(result.error)
-      setStats(result.data)
+      const result = await response.json() as { success?: boolean; data?: StatsData }
+      if (!result.success || !result.data) throw new Error('load')
+      setData(result.data)
+      setUpdatedAt(new Date())
     } catch {
       setError('Die Statistik konnte nicht geladen werden.')
     }
@@ -42,81 +79,213 @@ export default function StatisticsPage() {
 
   useEffect(() => { void load() }, [load])
 
-  const days = stats ? withEmptyDays(stats.days) : []
+  if (!data) {
+    return (
+      <div className='admin-page'>
+        <header className='admin-heading'><h1>Statistik</h1></header>
+        {error ? <p role='alert' className='admin-banner' data-tone='bad'>{error}</p> : <p className='admin-empty'>Lade Statistik …</p>}
+      </div>
+    )
+  }
+
+  const stats = summarize(data, playId)
+  const { totals } = stats
+  const scope = data.plays.filter(play => playId === 'all' || play.id === playId)
+  const color = (id: string) => performanceColor(data.plays, id)
+  const short = (id: string) => shortPerformance(data.plays.find(play => play.id === id)!)
+  const accent = playId === 'all' ? 'var(--perf-5)' : color(playId)
+
+  const timeline = stats.days.map(day => ({
+    date: shortDay(day.date),
+    cancellations: day.cancellations,
+    ...Object.fromEntries(scope.flatMap((play, index) => [[`new-${play.id}`, day.added[index]], [`sum-${play.id}`, day.cumulative[index]]])),
+  }))
+  const capacity = Math.max(0, ...scope.map(play => play.total_seats))
+  const legend = (
+    <ul className='admin-keys'>
+      {scope.map(play => <li key={play.id}><i style={{ background: color(play.id) }} />{short(play.id)}</li>)}
+    </ul>
+  )
+
+  const heatMax = Math.max(1, ...stats.heat.flat())
+  const arrivalData = stats.arrivals.bins.map((bin, index) => ({
+    label: index === 0 ? `< ${bin.from + 5}` : index === stats.arrivals.bins.length - 1 ? `≥ ${bin.from}` : String(bin.from),
+    guests: bin.guests,
+  }))
+  const median = stats.arrivals.median
 
   return (
     <div className='admin-page'>
       <header className='admin-heading'>
         <h1>Statistik</h1>
-        <button type='button' className='admin-button' onClick={() => void load()}>Aktualisieren</button>
+        <div className='admin-heading-actions'>
+          {updatedAt && <span className='admin-muted'>Stand {updatedAt.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr</span>}
+          <button type='button' className='admin-button' onClick={() => void load()}>Aktualisieren</button>
+        </div>
       </header>
-
       {error && <p role='alert' className='admin-banner' data-tone='bad'>{error}</p>}
-      {!stats && !error && <p className='admin-empty'>Lade Statistik …</p>}
 
-      {stats && (
-        <>
-          <dl className='admin-stats'>
-            <div><dt>Buchungen</dt><dd>{stats.summary.bookings}</dd></div>
-            <div><dt>Reservierte Plätze</dt><dd>{stats.summary.seats}</dd></div>
-            <div><dt>Gäste da</dt><dd>{stats.summary.arrivedGuests}</dd></div>
-            <div><dt>Ø Personen je Buchung</dt><dd>{stats.summary.avgGroupSize.toLocaleString('de-DE', { maximumFractionDigits: 1 })}</dd></div>
-            <div><dt>Stornierte Buchungen</dt><dd>{stats.summary.cancellations}</dd></div>
-          </dl>
+      <PerformancePicker plays={data.plays} selected={playId} onSelect={setPlayId}
+        allDetail={`${summarize(data).totals.seats} Plätze`}
+        detail={play => `${summarize(data, play.id).totals.seats}/${play.total_seats} belegt`} />
 
-          <section className='admin-card'>
-            <h2>Je Vorstellung</h2>
-            <div className='admin-table-scroll'>
-              <table>
-                <thead><tr><th>Termin</th><th>Plätze</th><th>Buchungen</th><th>Da</th><th>Storno</th></tr></thead>
-                <tbody>
-                  {stats.plays.map(play => (
-                    <tr key={play.play_id}>
-                      <th scope='row'>{compact(play.display_date).map(part => <span key={part}>{part}</span>)}</th>
-                      <td>
-                        {play.seats}/{play.total_seats}
-                        <div className='admin-meter' aria-hidden='true'><i style={{ width: `${Math.min(100, play.seats / play.total_seats * 100)}%` }} /></div>
-                      </td>
-                      <td>{play.bookings}</td>
-                      <td>{play.arrived_guests}</td>
-                      <td>{play.cancellations}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
+      <dl className='admin-tiles'>
+        <Tile hue='var(--perf-4)' label='Reservierte Plätze' value={number(totals.seats)} note={`von ${totals.capacity} · ${percent(totals.occupancy)} ausgelastet`} share={totals.occupancy} />
+        <Tile hue='var(--perf-3)' label='Noch frei' value={number(totals.free)} note={`bei ${scope.length} ${scope.length === 1 ? 'Vorstellung' : 'Vorstellungen'}`} />
+        <Tile hue='var(--perf-1)' label='Buchungen' value={number(totals.bookings)} note={`+${totals.newBookings} (${totals.newSeats} Plätze) in 24 h`} />
+        <Tile hue='var(--perf-2)' label='Ø Gruppengröße' value={number(totals.avgGroup, 1)} note={`Median ${number(totals.medianGroup, 1)} Personen`} />
+        <Tile hue='var(--perf-5)' label='Verschiedene Gäste' value={number(totals.guests)} note={`${totals.repeatGuests} mit mehreren Buchungen`} />
+        <Tile hue='var(--perf-6)' label='Gäste da' value={number(totals.arrivedSeats)} note={`${percent(totals.arrivalRate)} der reservierten Plätze`} share={totals.arrivalRate} />
+        <Tile hue='var(--perf-8)' label='Stornierungen' value={number(totals.cancellations)} note={`${percent(totals.cancellationRate)} aller Buchungen`} />
+        <Tile hue='var(--perf-7)' label='Wallet-Tickets' value={number(totals.wallet)} note={`${percent(totals.walletRate)} der Buchungen`} share={totals.walletRate} />
+        <Tile hue='var(--perf-4)' label='Ticketmails verschickt' value={number(totals.mailSent)} note={totals.mailFailed ? `${totals.mailFailed} fehlgeschlagen – siehe Buchungen` : 'keine fehlgeschlagen'} />
+      </dl>
 
-          {days.length > 0 && (
-            <section className='admin-card'>
-              <h2>Reservierte Plätze je Buchungstag</h2>
-              <div className='admin-chart'>
-                <ResponsiveContainer width='100%' height='100%'>
-                  <BarChart data={days} margin={{ top: 8, right: 4, bottom: 0, left: -20 }}>
-                    <CartesianGrid vertical={false} stroke='var(--color-site-700)' />
-                    <XAxis dataKey='date' tickFormatter={short} stroke='var(--admin-muted)' fontSize={12} tickLine={false} />
-                    <YAxis allowDecimals={false} stroke='var(--admin-muted)' fontSize={12} tickLine={false} axisLine={false} />
-                    <Tooltip cursor={{ fill: 'var(--color-site-700)', opacity: 0.4 }} labelFormatter={value => short(String(value))}
-                      contentStyle={{ background: 'var(--color-site-900)', border: '1px solid var(--color-site-700)', borderRadius: 8 }}
-                      itemStyle={{ color: 'var(--color-site-50)' }} />
-                    <Bar dataKey='seats' name='Plätze' fill='var(--admin-chart)' radius={[4, 4, 0, 0]} maxBarSize={36} />
-                  </BarChart>
-                </ResponsiveContainer>
+      <ChartCard title='Füllstand je Vorstellung'>
+        <ul className='admin-fill'>
+          {stats.perPlay.map(play => (
+            <li key={play.id} style={{ '--c': color(play.id) } as React.CSSProperties}>
+              <p><strong>{short(play.id)}</strong><span>{play.seats}/{play.total} · {percent(play.occupancy)}</span></p>
+              <div className='admin-stack' role='img' aria-label={`${play.arrived} da, ${play.expected} reserviert, ${play.free} frei`}>
+                {play.arrived > 0 && <i data-part='arrived' style={{ flexGrow: play.arrived }} />}
+                {play.expected > 0 && <i data-part='expected' style={{ flexGrow: play.expected }} />}
+                {play.free > 0 && <i data-part='free' style={{ flexGrow: play.free }} />}
               </div>
-              <details>
-                <summary>Als Tabelle</summary>
-                <div className='admin-table-scroll'>
-                  <table>
-                    <thead><tr><th>Tag</th><th>Plätze</th></tr></thead>
-                    <tbody>{stats.days.map(day => <tr key={day.date}><th scope='row'>{short(day.date)}</th><td>{day.seats}</td></tr>)}</tbody>
-                  </table>
-                </div>
-              </details>
-              <p className='admin-muted'>Gezählt wird, was heute noch reserviert ist, nach dem Tag der Buchung.</p>
-            </section>
-          )}
+            </li>
+          ))}
+        </ul>
+        <ul className='admin-keys'>
+          <li><i style={{ background: 'var(--admin-go)' }} />da</li>
+          <li><i style={{ background: 'linear-gradient(90deg, var(--perf-1), var(--perf-2), var(--perf-3), var(--perf-4))' }} />reserviert (Farbe der Vorstellung)</li>
+          <li><i style={{ background: 'var(--admin-line)' }} />frei</li>
+        </ul>
+        <DataTable head={['Termin', 'Plätze', 'Frei', 'Quote', 'Buchungen', 'Ø Gruppe', 'Neu 24 h', 'Da', 'Storno']}
+          rows={stats.perPlay.map(play => [short(play.id), play.seats, play.free, percent(play.occupancy), play.bookings, number(play.avgGroup, 1), play.newSeats, play.arrived, play.cancellations])} />
+      </ChartCard>
+
+      {timeline.length === 0 ? <p className='admin-empty'>Verläufe erscheinen mit der ersten Buchung.</p> : (
+        <>
+          <ChartCard title='Wie schnell füllt sich der Saal?' hint='Heute reservierte Plätze, aufaddiert nach dem Tag der Buchung. Die Linie oben ist ausverkauft.'
+            table={{ head: ['Tag', ...scope.map(play => short(play.id))], rows: stats.days.map(day => [shortDay(day.date), ...day.cumulative]) }}>
+            <Chart tall>
+              <LineChart data={timeline} margin={{ top: 12, right: 8, bottom: 0, left: -26 }}>
+                {grid}
+                <XAxis dataKey='date' minTickGap={16} {...axis} />
+                <YAxis allowDecimals={false} domain={[0, capacity]} {...axis} axisLine={false} />
+                <Tooltip {...tooltip} cursor={{ stroke: 'var(--admin-muted)' }} />
+                <ReferenceLine y={capacity} stroke='var(--admin-muted)' />
+                {scope.map(play => (
+                  <Line key={play.id} type='linear' dataKey={`sum-${play.id}`} name={short(play.id)} stroke={color(play.id)}
+                    strokeWidth={2.5} dot={timeline.length < 3} activeDot={{ r: 5 }} />
+                ))}
+              </LineChart>
+            </Chart>
+            {legend}
+          </ChartCard>
+
+          <ChartCard title='Neue Plätze pro Tag'
+            table={{ head: ['Tag', 'Plätze', 'Buchungen', 'Stornos'], rows: stats.days.map(day => [shortDay(day.date), day.seats, day.bookings, day.cancellations]) }}>
+            <Chart tall>
+              <BarChart data={timeline} margin={{ top: 8, right: 4, bottom: 0, left: -26 }}>
+                {grid}
+                <XAxis dataKey='date' minTickGap={16} {...axis} />
+                <YAxis allowDecimals={false} {...axis} axisLine={false} />
+                <Tooltip {...tooltip} />
+                {scope.map(play => (
+                  <Bar key={play.id} stackId='day' dataKey={`new-${play.id}`} name={short(play.id)} fill={color(play.id)}
+                    stroke='var(--admin-surface)' strokeWidth={1} maxBarSize={40} />
+                ))}
+              </BarChart>
+            </Chart>
+            {legend}
+          </ChartCard>
         </>
       )}
+
+      <ChartCard title='Wann wird gebucht?' hint='Aktive Buchungen nach Wochentag und Uhrzeit, in Zwei-Stunden-Blöcken.'>
+        <div className='admin-table-scroll'>
+          <table className='admin-heat' style={{ '--c': accent } as React.CSSProperties}>
+            <thead><tr><th><span className='sr-only'>Tag</span></th>{Array.from({ length: 12 }, (_, block) => <th key={block}>{block * 2}</th>)}</tr></thead>
+            <tbody>
+              {stats.heat.map((blocks, day) => (
+                <tr key={WEEKDAYS[day]}>
+                  <th scope='row'>{WEEKDAYS[day]}</th>
+                  {blocks.map((count, block) => (
+                    <td key={block} title={`${WEEKDAYS[day]} ${block * 2}–${block * 2 + 2} Uhr: ${count} Buchungen`}
+                      style={{ '--heat': `${count ? 22 + count / heatMax * 78 : 0}%` } as React.CSSProperties}>
+                      {count || ''}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </ChartCard>
+
+      <div className='admin-columns'>
+        <ChartCard title='Nach Uhrzeit' table={{ head: ['Uhr', 'Buchungen'], rows: stats.hours.map(item => [`${item.hour}:00`, item.bookings]) }}>
+          <Counts data={stats.hours} x='hour' color={accent} interval={2} />
+        </ChartCard>
+        <ChartCard title='Nach Wochentag' table={{ head: ['Tag', 'Buchungen'], rows: stats.weekdays.map(item => [item.label, item.bookings]) }}>
+          <Counts data={stats.weekdays} x='label' color={accent} interval={0} />
+        </ChartCard>
+        <ChartCard title='Gruppengrößen' hint='Buchungen nach Zahl der Plätze.'
+          table={{ head: ['Personen', 'Buchungen', 'Plätze'], rows: stats.groupSizes.map(item => [item.size, item.bookings, item.seats]) }}>
+          <Counts data={stats.groupSizes} x='size' color={accent} interval={0} />
+        </ChartCard>
+        <ChartCard title='Wie früh wird gebucht?' hint='Tage zwischen Buchung und Vorstellung.'
+          table={{ head: ['Tage vorher', 'Buchungen'], rows: stats.leadTimes.map(item => [item.label, item.bookings]) }}>
+          <Counts data={stats.leadTimes} x='label' color={accent} interval={0} />
+        </ChartCard>
+      </div>
+
+      <div className='admin-columns'>
+        <ChartCard title='Beliebteste Plätze'
+          hint={scope.length > 1 ? `Je kräftiger, desto öfter belegt (bis zu ${scope.length} Vorstellungen).` : 'Farbig: belegt.'}>
+          <div className='admin-seatmap admin-seatheat' style={{ '--c': accent } as React.CSSProperties}>
+            <p className='admin-stage'>Bühne</p>
+            {stats.rows.map((row, rowIndex) => (
+              <div key={row.row} className='admin-seatrow'>
+                <span aria-hidden='true'>{row.row}</span>
+                {Array.from({ length: SEATS_PER_ROW }, (_, column) => {
+                  const seat = rowIndex * SEATS_PER_ROW + column
+                  if (seat >= stats.positions || BLOCKED_SEATS.includes(seat)) return <i key={seat} />
+                  const count = stats.seatUse.get(seat) || 0
+                  return (
+                    <b key={seat} title={`${seatLabel(seat)}: ${count} von ${scope.length}`}
+                      style={{ '--heat': `${count ? 25 + count / scope.length * 75 : 0}%` } as React.CSSProperties}>{column + 1}</b>
+                  )
+                })}
+              </div>
+            ))}
+          </div>
+        </ChartCard>
+        <ChartCard title='Auslastung je Reihe' hint='Reihe A ist direkt an der Bühne.'>
+          <ul className='admin-rows' style={{ '--c': accent } as React.CSSProperties}>
+            {stats.rows.map(row => (
+              <li key={row.row}>
+                <strong>{row.row}</strong>
+                <div className='admin-meter' aria-hidden='true'><i style={{ width: `${row.share * 100}%` }} /></div>
+                <span>{percent(row.share)}<small>{row.taken}/{row.available}</small></span>
+              </li>
+            ))}
+          </ul>
+        </ChartCard>
+      </div>
+
+      <ChartCard title='Wann kommen die Gäste?' hint='Eingelassene Personen in Fünf-Minuten-Schritten, relativ zum Beginn (0).'
+        table={stats.arrivals.guests ? { head: ['Minuten', 'Gäste'], rows: arrivalData.map(item => [item.label, item.guests]) } : undefined}>
+        {stats.arrivals.guests === 0 || median === null ? <p className='admin-empty'>Erscheint nach dem ersten Einlass.</p> : (
+          <>
+            <p className='admin-summary'>
+              <span><strong>{number(Math.abs(median))} Min.</strong> {median <= 0 ? 'vor' : 'nach'} Beginn (Median)</span>
+              <span><strong>{percent(stats.arrivals.early)}</strong> vor Beginn da</span>
+            </p>
+            <Counts data={arrivalData} x='label' y='guests' name='Gäste' color={accent} />
+          </>
+        )}
+      </ChartCard>
     </div>
   )
 }

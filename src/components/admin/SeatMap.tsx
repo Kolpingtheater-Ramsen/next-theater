@@ -6,10 +6,11 @@ import { BLOCKED_SEATS, SEATS_PER_ROW, seatLabel } from '@/lib/tickets'
 type Props = {
   capacity: number
   bookings: BookingWithSeats[]
+  color: string
   onSelect: (bookingId: string) => void
 }
 
-export default function SeatMap({ capacity, bookings, onSelect }: Props) {
+export default function SeatMap({ capacity, bookings, color, onSelect }: Props) {
   const taken = new Map<number, BookingWithSeats>()
   for (const booking of bookings) {
     if (booking.status !== 'cancelled') for (const seat of booking.seats) taken.set(seat, booking)
@@ -18,7 +19,7 @@ export default function SeatMap({ capacity, bookings, onSelect }: Props) {
   const rows = Math.ceil(positions / SEATS_PER_ROW)
 
   return (
-    <div className='admin-seatmap'>
+    <div className='admin-seatmap' style={{ '--c': color } as React.CSSProperties}>
       <p className='admin-stage'>Bühne</p>
       {Array.from({ length: rows }, (_, row) => (
         <div key={row} className='admin-seatrow'>

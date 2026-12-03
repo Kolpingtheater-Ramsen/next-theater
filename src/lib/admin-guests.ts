@@ -47,6 +47,23 @@ export function databaseTime(value: string) {
   return new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(value) ? value : `${value.replace(' ', 'T')}Z`)
 }
 
+// Every performance keeps one colour on all admin pages, following its place in the schedule.
+export function performanceColor(plays: Pick<Play, 'id' | 'date' | 'time'>[], playId: string) {
+  const ordered = [...plays].sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`))
+  const index = ordered.findIndex(play => play.id === playId)
+  return index >= 0 && index < 8 ? `var(--perf-${index + 1})` : 'var(--admin-muted)'
+}
+
+export function shortPerformance(play: Pick<Play, 'date' | 'time'>) {
+  const weekday = new Intl.DateTimeFormat('de-DE', { timeZone: 'UTC', weekday: 'short' }).format(new Date(`${play.date}T12:00:00Z`))
+  return `${weekday.replace('.', '')} ${play.time}`
+}
+
+export function initials(name: string) {
+  const words = name.replace(/\(.*?\)/g, '').split(/[\s-]+/).filter(Boolean)
+  return `${words[0]?.[0] || '?'}${words.length > 1 ? words.at(-1)![0] : ''}`.toLocaleUpperCase('de-DE')
+}
+
 export function seatList(seats: number[]) {
   return [...seats].sort((a, b) => a - b).map(seatLabel).join(' ')
 }
