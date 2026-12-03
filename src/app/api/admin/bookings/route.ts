@@ -97,7 +97,10 @@ export async function GET(request: NextRequest) {
     const normalizedSearchQuery = rawSearchQuery ? rawSearchQuery.trim().toLowerCase() : ''
     const hasSearchQuery = normalizedSearchQuery.length > 0
     const status = searchParams.get('status')
+    // Cancelled bookings are only listed on request and never end up in the CSV by accident.
     const statusCondition = status === 'confirmed' ? " AND b.status = 'confirmed'" : ''
+    const visibleCondition = searchParams.get('include') === 'cancelled' && formatParam === null
+      ? '1 = 1' : "b.status != 'cancelled'"
     const searchCondition = hasSearchQuery
       ? ' AND (LOWER(b.name) LIKE ? OR LOWER(b.email) LIKE ?)'
       : ''
@@ -130,7 +133,7 @@ export async function GET(request: NextRequest) {
         FROM bookings b
         LEFT JOIN booked_seats bs ON b.id = bs.booking_id
         LEFT JOIN plays p ON b.play_id = p.id
-        WHERE b.play_id = ? AND b.status != 'cancelled'${searchCondition}${statusCondition}
+        WHERE b.play_id = ? AND ${visibleCondition}${searchCondition}${statusCondition}
         GROUP BY b.id
         ORDER BY b.created_at DESC
       `
@@ -147,7 +150,7 @@ export async function GET(request: NextRequest) {
         FROM bookings b
         LEFT JOIN booked_seats bs ON b.id = bs.booking_id
         LEFT JOIN plays p ON b.play_id = p.id
-        WHERE b.status != 'cancelled'${searchCondition}${statusCondition}
+        WHERE ${visibleCondition}${searchCondition}${statusCondition}
         GROUP BY b.id
         ORDER BY b.created_at DESC
       `
@@ -170,6 +173,8 @@ export async function GET(request: NextRequest) {
       created_at: String(row.created_at),
       cancelled_at: row.cancelled_at ? String(row.cancelled_at) : null,
       checked_in_at: row.checked_in_at ? String(row.checked_in_at) : null,
+      // Needed to cancel a booking without overwriting a concurrent change.
+      version: Number(row.version) || 0,
       seats: row.seat_numbers ? String(row.seat_numbers).split(',').map(Number) : [],
       play: {
         id: String(row.play_id),

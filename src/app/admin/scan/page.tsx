@@ -1,438 +1,253 @@
-"use client"
+'use client'
 
-import { useState, useEffect, useRef, useCallback } from 'react'
-import { useRouter } from 'next/navigation'
+import { useCallback, useEffect, useState } from 'react'
 import type { BookingWithSeats } from '@/types/database'
-import { flushSync } from 'react-dom'
+import AdminSheet from '@/components/admin/AdminSheet'
+import PerformancePicker from '@/components/admin/PerformancePicker'
+import SeatMap from '@/components/admin/SeatMap'
+import TicketScanner from '@/components/admin/TicketScanner'
+import { useAdminData } from '@/components/admin/useAdminData'
 import { extractAdminTicketCode } from '@/lib/admin-ticket-code'
-import { Html5Qrcode } from 'html5-qrcode'
+import { byName, currentPerformance, databaseTime, guestCounts, matchesGuest, seatList } from '@/lib/admin-guests'
 
-export default function AdminScanPage() {
-  const [booking, setBooking] = useState<BookingWithSeats | null>(null)
-  const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState('')
-  const [successMessage, setSuccessMessage] = useState('')
-  const [isCheckedIn, setIsCheckedIn] = useState(false)
-  const [isScannerActive, setIsScannerActive] = useState(false)
-  const [cameras, setCameras] = useState<Array<{ id: string; label: string }>>([])
-  const [selectedCamera, setSelectedCamera] = useState<string>('')
-  const [showEmail, setShowEmail] = useState(false)
-  const scannerRef = useRef<Html5Qrcode | null>(null)
-  const router = useRouter()
-  const [manualCode, setManualCode] = useState('')
-  const [isStarting, setIsStarting] = useState(false)
-  const mounted = useRef(true)
+type Filter = 'open' | 'in' | 'all'
+type Sheet =
+  | { kind: 'camera' }
+  | { kind: 'loading' }
+  | { kind: 'guest'; id: string; scanned: boolean; found?: BookingWithSeats }
+  | { kind: 'problem'; message: string; scanned: boolean }
+type Toast = { message: string; undoId?: string; error?: boolean }
+
+const clock = (value: string | null) => value
+  ? databaseTime(value).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
+  : ''
+
+export default function AdmissionPage() {
+  const { plays, bookings, updatedAt, error, loading, setCheckedIn } = useAdminData(10_000)
+  const [playId, setPlayId] = useState('')
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<Filter>('open')
+  const [view, setView] = useState<'list' | 'map'>('list')
+  const [sheet, setSheet] = useState<Sheet | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [toast, setToast] = useState<Toast | null>(null)
+  const [actionError, setActionError] = useState('')
+
+  // Chosen once: the list must not jump to the next show while someone is working in it.
+  useEffect(() => {
+    if (!playId && plays.length) setPlayId(currentPerformance(plays)!.id)
+  }, [plays, playId])
 
   useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-      if (scannerRef.current?.isScanning) void scannerRef.current.stop().catch(() => {})
+    if (!toast) return
+    const timer = window.setTimeout(() => setToast(null), 7000)
+    return () => window.clearTimeout(timer)
+  }, [toast])
+
+  const play = plays.find(item => item.id === playId)
+  const guests = bookings.filter(booking => booking.play_id === playId)
+  const counts = guestCounts(guests)
+  const searching = query.trim().length > 0
+  const code = extractAdminTicketCode(query)
+
+  const matches = searching && !code ? bookings.filter(booking => matchesGuest(booking, query)).sort(byName) : []
+  const elsewhere = matches.filter(booking => booking.play_id !== playId).slice(0, 8)
+  const list = searching
+    ? matches.filter(booking => booking.play_id === playId)
+    : guests.filter(booking => booking.status !== 'cancelled' &&
+        (filter === 'all' || (filter === 'in') === (booking.status === 'checked_in')))
+      // The newest arrivals first replaces a separate history page.
+      .sort(filter === 'in' ? (a, b) => (b.checked_in_at || '').localeCompare(a.checked_in_at || '') : byName)
+
+  async function admit(booking: BookingWithSeats, checkedIn: boolean, fromSheet = false) {
+    if (busy) return
+    setBusy(booking.id)
+    setActionError('')
+    const result = await setCheckedIn(booking.id, checkedIn)
+    setBusy(null)
+    if (!result.ok) {
+      if (fromSheet) setActionError(result.error)
+      else setToast({ message: result.error, error: true })
+      return
+    }
+    setSheet(current => current?.kind === 'guest' && current.found
+      ? { ...current, found: { ...current.found, status: checkedIn ? 'checked_in' : 'confirmed', checked_in_at: checkedIn ? new Date().toISOString() : null } }
+      : current)
+    if (!fromSheet) {
+      setToast(checkedIn
+        ? { message: `${booking.name} ist drin`, undoId: booking.id }
+        : { message: `${booking.name}: Einlass zurückgenommen` })
+      if (checkedIn && searching) setQuery('')
+    }
+  }
+
+  const lookUp = useCallback(async (ticketCode: string, scanned: boolean) => {
+    setActionError('')
+    setSheet({ kind: 'loading' })
+    try {
+      const response = await fetch(`/api/admin/tickets?code=${encodeURIComponent(ticketCode)}`, { cache: 'no-store' })
+      if (response.status === 401) { window.location.assign('/admin'); return }
+      const data = await response.json() as { success?: boolean; booking?: BookingWithSeats; error?: string }
+      setSheet(data.success && data.booking
+        ? { kind: 'guest', id: data.booking.id, scanned, found: data.booking }
+        : { kind: 'problem', message: data.error || 'Ticket nicht gefunden.', scanned })
+    } catch {
+      setSheet({ kind: 'problem', message: 'Keine Verbindung. Suche den Gast alternativ über den Namen.', scanned })
     }
   }, [])
 
-  const handleCheckIn = async () => {
-    if (!booking) return
+  const readCode = useCallback((text: string) => {
+    const ticketCode = extractAdminTicketCode(text)
+    if (ticketCode) void lookUp(ticketCode, true)
+    else setSheet({ kind: 'problem', message: 'Das ist kein Ticket-Code dieses Theaters.', scanned: true })
+  }, [lookUp])
 
-    setIsLoading(true)
-    setError('')
-    setSuccessMessage('')
+  const openGuest = (id: string) => { setActionError(''); setSheet({ kind: 'guest', id, scanned: false }) }
+  // A scanned ticket is newer than the polled list; list entries are read from the list.
+  const sheetGuest = sheet?.kind === 'guest' ? sheet.found || bookings.find(booking => booking.id === sheet.id) : undefined
 
-    try {
-      const response = await fetch('/api/admin/checkin', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include',
-        body: JSON.stringify({ bookingId: booking.id }),
-      })
-
-      if (response.status === 401) {
-        router.push('/admin')
-        return
-      }
-
-      const data = await response.json() as { success: boolean; error?: string }
-
-      if (data.success) {
-        setSuccessMessage('✅ Ticket erfolgreich eingecheckt!')
-        setIsCheckedIn(true)
-        setBooking({ ...booking, status: 'checked_in' })
-        
-        // Clear form after 2 seconds
-        setTimeout(() => {
-          setBooking(null)
-          setSuccessMessage('')
-          setIsCheckedIn(false)
-        }, 2000)
-      } else {
-        setError(data.error || 'Check-In fehlgeschlagen')
-      }
-    } catch (err) {
-      console.error('Error checking in:', err)
-      setError('Check-In fehlgeschlagen')
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  const getSeatLabel = (seatNumber: number): string => {
-    const row = Math.floor(seatNumber / 10)
-    const seatInRow = seatNumber % 10
-    return `${String.fromCharCode(65 + row)}${seatInRow + 1}`
-  }
-
-  const maskEmail = (email: string): string => {
-    const [localPart, domain] = email.split('@')
-    if (!domain) return '***'
-    
-    // Show first character, mask the rest until @
-    const maskedLocal = localPart.length > 0 
-      ? `${localPart[0]}${'*'.repeat(Math.min(localPart.length - 1, 5))}`
-      : '***'
-    
-    return `${maskedLocal}@${domain}`
-  }
-
-  const fetchBooking = useCallback(async (bookingId: string) => {
-    setIsLoading(true)
-    setError('')
-    setSuccessMessage('')
-    setBooking(null)
-    setIsCheckedIn(false)
-    setShowEmail(false)
-
-    try {
-      const response = await fetch(`/api/admin/tickets?code=${encodeURIComponent(bookingId)}`, {
-        credentials: 'include'
-      })
-      
-      if (response.status === 401) {
-        router.push('/admin')
-        return
-      }
-      
-      const data = await response.json() as { success: boolean; booking?: BookingWithSeats; error?: string }
-      
-      if (data.success && data.booking) {
-        setBooking(data.booking)
-        setIsCheckedIn(data.booking.status === 'checked_in')
-      } else {
-        setError(data.error || 'Buchung nicht gefunden')
-      }
-    } catch (err) {
-      console.error('Error fetching booking:', err)
-      setError('Fehler beim Laden der Buchung')
-    } finally {
-      setIsLoading(false)
-    }
-  }, [router])
-
-  const stopScanner = useCallback(async () => {
-    if (scannerRef.current?.isScanning) {
-      try {
-        await scannerRef.current.stop()
-      } catch (err) {
-        console.error('Error stopping scanner:', err)
-      }
-    }
-    scannerRef.current = null
-    setIsScannerActive(false)
-  }, [])
-
-  const startScanner = useCallback(async () => {
-    if (isStarting || isScannerActive) return
-    setIsStarting(true)
-    setError('')
-    setSuccessMessage('')
-    setBooking(null)
-    setIsCheckedIn(false)
-    try {
-      let cameraId = selectedCamera
-      if (!cameraId) {
-        const devices = await Html5Qrcode.getCameras()
-        if (!mounted.current) return
-        if (!devices.length) throw new Error('NotFoundError')
-        setCameras(devices.map((device, index) => ({ id: device.id, label: device.label || `Kamera ${index + 1}` })))
-        cameraId = (devices.find(device => /back|rear|rück/i.test(device.label)) || devices[0]).id
-        setSelectedCamera(cameraId)
-      }
-      if (!mounted.current) return
-      flushSync(() => setIsScannerActive(true))
-      const scanner = new Html5Qrcode('qr-reader')
-      scannerRef.current = scanner
-
-      await scanner.start(
-        cameraId,
-        {
-          fps: 10,
-          qrbox: { width: 250, height: 250 }
-        },
-        (decodedText) => {
-          // Success callback - QR code detected
-          const bookingId = extractAdminTicketCode(decodedText)
-
-          if (!bookingId) {
-            // Invalid QR code format - stop scanner and show error
-            void stopScanner()
-            setError('Ungültiges QR-Code-Format')
-            return
-          }
-
-          // Stop scanner and fetch booking
-          void stopScanner()
-          void fetchBooking(bookingId)
-        },
-        () => {
-          // Error callback - no QR code found (this is normal, ignore)
-        }
-      )
-      if (!mounted.current && scanner.isScanning) await scanner.stop()
-    } catch (err) {
-      if (!mounted.current) return
-      
-      let errorMessage = 'Kamera konnte nicht gestartet werden.'
-      
-      if (err instanceof Error) {
-        if (err.message.includes('NotAllowedError') || err.message.includes('Permission')) {
-          errorMessage = 'Kamerazugriff verweigert. Bitte erlauben Sie den Kamerazugriff in den Browsereinstellungen.'
-        } else if (err.message.includes('NotFoundError')) {
-          errorMessage = 'Keine Kamera gefunden. Bitte überprüfen Sie, ob eine Kamera angeschlossen ist.'
-        } else if (err.message.includes('NotReadableError')) {
-          errorMessage = 'Kamera wird bereits verwendet oder ist nicht verfügbar.'
-        } else if (err.message.includes('not found')) {
-          errorMessage = 'Scanner-Element konnte nicht geladen werden. Bitte laden Sie die Seite neu.'
-        }
-      }
-      
-      setError(errorMessage)
-      setIsScannerActive(false)
-      scannerRef.current = null
-    } finally { if (mounted.current) setIsStarting(false) }
-  }, [selectedCamera, fetchBooking, stopScanner, isStarting, isScannerActive])
-
+  const row = (booking: BookingWithSeats) => (
+    <li key={booking.id} className='admin-guest' data-state={booking.status}>
+      <button type='button' className='admin-guest-main' onClick={() => openGuest(booking.id)}>
+        <strong>{booking.name}</strong>
+        <span><b>{seatList(booking.seats) || 'keine Plätze'}</b>{booking.seats.length > 0 && ` · ${booking.seats.length} ${booking.seats.length === 1 ? 'Person' : 'Personen'}`}</span>
+      </button>
+      {booking.status === 'confirmed' && (
+        <button type='button' className='admin-button admin-button-go' disabled={busy !== null}
+          aria-label={`${booking.name} einlassen`} onClick={() => void admit(booking, true)}>
+          {busy === booking.id ? '…' : 'Einlassen'}
+        </button>
+      )}
+      {booking.status === 'checked_in' && (
+        <div className='admin-guest-done'>
+          <span className='admin-pill' data-tone='ok'>✓ {clock(booking.checked_in_at) || 'da'}</span>
+          <button type='button' className='admin-link' disabled={busy !== null}
+            aria-label={`Einlass von ${booking.name} zurücknehmen`} onClick={() => void admit(booking, false)}>Zurück</button>
+        </div>
+      )}
+      {booking.status === 'cancelled' && <span className='admin-pill' data-tone='bad'>Storniert</span>}
+    </li>
+  )
 
   return (
-    <div className='max-w-2xl mx-auto'>
+    <div className='admin-page admin-page-narrow'>
       <header className='admin-heading'>
-        <div><h1>Einlass</h1><p>Ticket scannen, Plätze prüfen und den Gast einchecken.</p></div>
+        <h1>Einlass</h1>
+        <button type='button' className='admin-button admin-button-primary' onClick={() => { setActionError(''); setSheet({ kind: 'camera' }) }}>
+          QR scannen
+        </button>
       </header>
 
-      {/* Camera Scanner */}
-      <div className='glass rounded-xl p-6 mb-6'>
-        {!isScannerActive ? (
-          <div>
-            {cameras.length > 0 && (
-              <div className='mb-4'>
-                <label htmlFor='camera-select' className='block text-sm font-medium mb-2'>
-                  Kamera auswählen
-                </label>
-                <select
-                  id='camera-select'
-                  value={selectedCamera}
-                  onChange={(e) => setSelectedCamera(e.target.value)}
-                  className='w-full px-4 py-2 rounded-lg bg-site-800 border border-site-700 text-site-50 focus:outline-none focus:ring-2 focus:ring-kolping-400'
-                >
-                  {cameras.map((camera) => (
-                    <option key={camera.id} value={camera.id}>
-                      {camera.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-            
-            <button
-              onClick={() => void startScanner()}
-              disabled={isStarting}
-              className='w-full px-6 py-4 rounded-lg bg-kolping-500 hover:bg-kolping-600 text-white font-semibold transition-colors disabled:opacity-50 flex items-center justify-center gap-2'
-            >
-              <svg className='w-6 h-6' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
-                <path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2} d='M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z' />
-                <path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2} d='M15 13a3 3 0 11-6 0 3 3 0 016 0z' />
-              </svg>
-              {isStarting ? 'Kamera wird gestartet …' : 'Kamera starten'}
-            </button>
-          </div>
-        ) : (
-          <div className='space-y-4'>
-            <div id='qr-reader' className='rounded-lg overflow-hidden' />
-            <button
-              onClick={() => void stopScanner()}
-              className='w-full px-6 py-3 rounded-lg bg-red-600 hover:bg-red-700 text-white font-semibold transition-colors'
-            >
-              Kamera stoppen
-            </button>
+      {error && <p role='alert' className='admin-banner' data-tone='bad'>{error}{updatedAt && ` Letzter Stand: ${updatedAt.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr.`}</p>}
+
+      <PerformancePicker plays={plays} selected={playId} onSelect={setPlayId} detail={item => {
+        const itemCounts = guestCounts(bookings.filter(booking => booking.play_id === item.id))
+        return `${itemCounts.arrivedSeats}/${itemCounts.seats} da`
+      }} />
+
+      {play && (
+        <section className='admin-progress' aria-label='Stand beim Einlass'>
+          <p><strong>{counts.arrivedSeats}</strong> von {counts.seats} Gästen da</p>
+          <small>{counts.bookings - counts.arrivedBookings} Buchungen offen</small>
+          <div className='admin-meter' aria-hidden='true'><i style={{ width: `${counts.seats ? counts.arrivedSeats / counts.seats * 100 : 0}%` }} /></div>
+        </section>
+      )}
+
+      <div className='admin-searchbar'>
+        <form role='search' onSubmit={event => { event.preventDefault(); if (code) { setQuery(''); void lookUp(code, false) } }}>
+          <input type='search' value={query} onChange={event => setQuery(event.target.value)} aria-label='Gast suchen'
+            placeholder='Name suchen …' autoComplete='off' autoCorrect='off' autoCapitalize='none' spellCheck={false} enterKeyHint='search' />
+          {code && <button type='submit' className='admin-button admin-button-primary'>Ticket öffnen</button>}
+        </form>
+        {!searching && (
+          <div className='admin-toolbar'>
+            <div className='admin-segments' role='group' aria-label='Liste filtern'>
+              {([['open', 'Offen', counts.bookings - counts.arrivedBookings], ['in', 'Da', counts.arrivedBookings], ['all', 'Alle', counts.bookings]] as const).map(([value, label, count]) => (
+                <button key={value} type='button' aria-pressed={view === 'list' && filter === value}
+                  onClick={() => { setFilter(value); setView('list') }}>{label} <span>{count}</span></button>
+              ))}
+            </div>
+            <button type='button' className='admin-button' aria-pressed={view === 'map'} onClick={() => setView(view === 'map' ? 'list' : 'map')}>Saalplan</button>
           </div>
         )}
       </div>
 
-      <form className='glass rounded-xl p-6 mb-6' onSubmit={async event => {
-        event.preventDefault()
-        const code = extractAdminTicketCode(manualCode)
-        if (!code) { setError('Bitte einen gültigen Ticketlink oder Einlasscode eingeben.'); return }
-        await stopScanner()
-        await fetchBooking(code)
-      }}>
-        <label htmlFor='manual-ticket' className='font-semibold'>Ticket ohne Kamera öffnen</label>
-        <p className='admin-muted mt-1'>Ticketlink oder Einlasscode einfügen.</p>
-        <div className='admin-scan-input'>
-          <input id='manual-ticket' value={manualCode} onChange={event => setManualCode(event.target.value)}
-            autoComplete='off' autoCapitalize='none' spellCheck={false} placeholder='Ticketlink oder KTR1:…' />
-          <button type='submit' className='admin-button' disabled={isLoading || isStarting || !manualCode.trim()}>Ticket öffnen</button>
-        </div>
-      </form>
+      {loading ? <p className='admin-empty'>Lade Gästeliste …</p>
+        : !searching && view === 'map' && play ? <SeatMap capacity={play.total_seats} bookings={guests} onSelect={openGuest} />
+        : list.length ? <ul className='admin-guests'>{list.map(row)}</ul>
+        : !code && <p className='admin-empty'>
+            {searching ? 'Niemand mit diesem Namen in dieser Vorstellung.'
+              : filter === 'open' && counts.bookings ? 'Alle sind da.'
+              : filter === 'in' ? 'Noch niemand eingelassen.'
+              : 'Keine Buchungen für diese Vorstellung.'}
+          </p>}
 
-      {/* Error */}
-      {error && (
-        <div className='glass rounded-xl p-4 mb-6 border border-red-700 bg-red-900/20'>
-          <div className='flex items-center gap-3'>
-            <svg className='w-6 h-6 text-red-400 flex-shrink-0' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
-              <path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2} d='M6 18L18 6M6 6l12 12' />
-            </svg>
-            <p role='alert' className='text-red-400'>{error}</p>
-          </div>
-        </div>
-      )}
-
-      {/* Success */}
-      {successMessage && (
-        <div className='glass rounded-xl p-4 mb-6 border border-green-700 bg-green-900/20'>
-          <div className='flex items-center gap-3'>
-            <svg className='w-6 h-6 text-green-400 flex-shrink-0' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
-              <path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2} d='M5 13l4 4L19 7' />
-            </svg>
-            <p role='status' className='text-green-400 font-semibold'>{successMessage}</p>
-          </div>
-        </div>
-      )}
-
-      {/* Restart scanner button after scan */}
-      {!isScannerActive && (booking || error) && (
-        <div className='mb-6'>
-          <button
-            onClick={() => void startScanner()}
-            className='w-full px-6 py-3 rounded-lg bg-kolping-500 hover:bg-kolping-600 text-white font-semibold transition-colors'
-          >
-            Kamera für nächsten Scan starten
-          </button>
-        </div>
-      )}
-
-      {/* Booking Details */}
-      {booking && (
-        <div className='glass rounded-xl overflow-hidden'>
-          {/* Cancelled Banner */}
-          {booking.status === 'cancelled' && (
-            <div className='bg-red-600 text-white py-6 px-6 text-center border-b-4 border-red-700'>
-              <div className='flex items-center justify-center gap-3 mb-2'>
-                <svg className='w-8 h-8' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
-                  <path strokeLinecap='round' strokeLinejoin='round' strokeWidth={3} d='M6 18L18 6M6 6l12 12' />
-                </svg>
-                <h3 className='text-3xl md:text-4xl font-bold uppercase tracking-wider'>
-                  Storniert
-                </h3>
-                <svg className='w-8 h-8' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
-                  <path strokeLinecap='round' strokeLinejoin='round' strokeWidth={3} d='M6 18L18 6M6 6l12 12' />
-                </svg>
-              </div>
-              <p className='text-red-100 text-sm font-semibold'>
-                Dieses Ticket wurde storniert und ist nicht gültig
-              </p>
-            </div>
-          )}
-          
-          <div className={`p-6 ${booking.status === 'cancelled' ? 'bg-red-900/30' : isCheckedIn ? 'bg-green-900/30' : 'bg-blue-900/30'}`}>
-            <div className='flex items-center justify-between mb-4'>
-              <h2 className='text-2xl font-display font-bold'>
-                Buchungsdetails
-              </h2>
-              {booking.status === 'cancelled' ? (
-                <span className='px-3 py-1 rounded-full bg-red-600 text-white text-sm font-semibold'>
-                  ✗ Storniert
-                </span>
-              ) : isCheckedIn ? (
-                <span className='px-3 py-1 rounded-full bg-green-600 text-white text-sm font-semibold'>
-                  ✓ Eingecheckt
-                </span>
-              ) : (
-                <span className='px-3 py-1 rounded-full bg-blue-600 text-white text-sm font-semibold'>
-                  Ausstehend
-                </span>
-              )}
-            </div>
-
-            <div className='grid md:grid-cols-2 gap-4'>
-              <div>
-                <p className='text-xs text-site-300 mb-1'>Name</p>
-                <p className='text-lg font-semibold'>{booking.name}</p>
-              </div>
-              <div>
-                <p className='text-xs text-site-300 mb-1'>E-Mail</p>
-                <div className='flex items-center gap-2'>
-                  <p className='text-sm text-site-100'>
-                    {showEmail ? booking.email : maskEmail(booking.email)}
-                  </p>
-                  <button
-                    onClick={() => setShowEmail(!showEmail)}
-                    className='text-site-400 hover:text-site-200 transition-colors p-1'
-                    title={showEmail ? 'E-Mail verbergen' : 'E-Mail anzeigen'}
-                  >
-                    {showEmail ? (
-                      <svg className='w-4 h-4' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
-                        <path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2} d='M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.29 3.29m0 0A9.97 9.97 0 015 12c0 1.657.405 3.214 1.122 4.588M6.29 6.29L3 3m3.29 3.29l3.29 3.29m7.532 7.532l3.29 3.29M21 21l-3.29-3.29m0 0A9.97 9.97 0 0019 12a9.97 9.97 0 00-1.122-4.588M17.71 17.71L21 21m-3.29-3.29l-3.29-3.29' />
-                      </svg>
-                    ) : (
-                      <svg className='w-4 h-4' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
-                        <path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2} d='M15 12a3 3 0 11-6 0 3 3 0 016 0z' />
-                        <path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2} d='M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z' />
-                      </svg>
-                    )}
-                  </button>
+      {elsewhere.length > 0 && (
+        <section className='admin-elsewhere'>
+          <h2>In einer anderen Vorstellung gebucht</h2>
+          <ul className='admin-guests'>
+            {elsewhere.map(booking => (
+              <li key={booking.id} className='admin-guest'>
+                <div className='admin-guest-main'>
+                  <strong>{booking.name}</strong>
+                  <span>{booking.play?.display_date} · {seatList(booking.seats) || 'storniert'}</span>
                 </div>
-              </div>
-              <div>
-                <p className='text-xs text-site-300 mb-1'>Vorstellung</p>
-                <p className='text-sm'>{booking.play?.display_date || 'N/A'}</p>
-              </div>
-              <div>
-                <p className='text-xs text-site-300 mb-1'>Plätze ({booking.seats.length})</p>
-                <div className='flex flex-wrap gap-1'>
-                  {[...booking.seats].sort((a, b) => a - b).map((seat) => (
-                    <span key={seat} className='px-2 py-1 bg-site-700 rounded text-sm font-semibold'>
-                      {getSeatLabel(seat)}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </div>
+                <button type='button' className='admin-button' onClick={() => setPlayId(booking.play_id)}>Dorthin</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
-            <div className='mt-4 pt-4 border-t border-site-700'>
-              <p className='text-xs text-site-300'>
-                <strong>Buchungs-ID:</strong> {booking.id}
-              </p>
-              <p className='text-xs text-site-300'>
-                <strong>Gebucht:</strong> {new Date(booking.created_at).toLocaleString('de-DE')}
-              </p>
-            </div>
-          </div>
-
-          {!isCheckedIn && booking.status !== 'cancelled' && (
-            <div className='p-6'>
-              <button
-                onClick={handleCheckIn}
-                disabled={isLoading}
-                className='w-full px-6 py-4 rounded-lg bg-green-600 hover:bg-green-700 text-white font-bold text-lg transition-colors disabled:opacity-50'
-              >
-                {isLoading ? 'Checke ein...' : 'Ticket einchecken'}
-              </button>
-            </div>
-          )}
+      {toast && (
+        <div className='admin-toast' role='status' data-tone={toast.error ? 'bad' : 'ok'}>
+          <span>{toast.message}</span>
+          {toast.undoId && <button type='button' onClick={() => {
+            const booking = bookings.find(item => item.id === toast.undoId)
+            if (booking) void admit(booking, false)
+          }}>Rückgängig</button>}
         </div>
       )}
 
-      <p className='admin-muted mt-6'>Die Kamera wird erst nach deinem Klick aktiviert. Ein Ticket wird erst mit „Ticket einchecken“ als eingelassen markiert.</p>
+      {sheet && (
+        <AdminSheet key={sheet.kind === 'camera' ? 'camera' : 'ticket'} title={sheet.kind === 'camera' ? 'QR-Code scannen' : 'Ticket'} onClose={() => setSheet(null)}>
+          {sheet.kind === 'camera' && <TicketScanner onRead={readCode} />}
+          {sheet.kind === 'loading' && <p className='admin-empty'>Prüfe Ticket …</p>}
+          {sheet.kind === 'problem' && <div className='admin-verdict' data-tone='bad'><strong>Nicht gültig</strong><span>{sheet.message}</span></div>}
+          {sheet.kind === 'guest' && sheetGuest && (() => {
+            const wrongShow = sheetGuest.play_id !== playId
+            const verdict = sheetGuest.status === 'cancelled' ? { tone: 'bad', title: 'Storniert', text: 'Dieses Ticket ist nicht gültig.' }
+              : sheetGuest.status === 'checked_in' ? { tone: 'warn', title: 'Schon drin', text: `Eingelassen um ${clock(sheetGuest.checked_in_at)} Uhr.` }
+              : wrongShow ? { tone: 'warn', title: 'Andere Vorstellung', text: `Gebucht für ${sheetGuest.play?.display_date}.` }
+              : { tone: 'ok', title: 'Gültig', text: 'Noch nicht eingelassen.' }
+            return (
+              <>
+                <div className='admin-verdict' data-tone={verdict.tone} role='status'><strong>{verdict.title}</strong><span>{verdict.text}</span></div>
+                <p className='admin-sheet-name'>{sheetGuest.name}</p>
+                <p className='admin-sheet-seats'>{seatList(sheetGuest.seats) || '—'}</p>
+                <p className='admin-muted'>{sheetGuest.seats.length} {sheetGuest.seats.length === 1 ? 'Person' : 'Personen'} · {sheetGuest.play?.display_date}</p>
+                {actionError && <p role='alert' className='admin-error'>{actionError}</p>}
+                <div className='admin-sheet-actions'>
+                  {sheetGuest.status === 'confirmed' && (
+                    <button type='button' className={`admin-button ${wrongShow ? '' : 'admin-button-go'}`} disabled={busy !== null}
+                      onClick={() => void admit(sheetGuest, true, true)}>
+                      {busy ? 'Speichert …' : wrongShow ? 'Trotzdem einlassen' : 'Einlassen'}
+                    </button>
+                  )}
+                  {sheetGuest.status === 'checked_in' && (
+                    <button type='button' className='admin-button' disabled={busy !== null}
+                      onClick={() => void admit(sheetGuest, false, true)}>Einlass zurücknehmen</button>
+                  )}
+                </div>
+              </>
+            )
+          })()}
+          {sheet.kind !== 'camera' && sheet.kind !== 'loading' && sheet.scanned && (
+            <button type='button' className='admin-button admin-button-primary admin-button-block'
+              onClick={() => { setActionError(''); setSheet({ kind: 'camera' }) }}>Nächstes Ticket scannen</button>
+          )}
+        </AdminSheet>
+      )}
     </div>
   )
 }

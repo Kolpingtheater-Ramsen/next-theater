@@ -5,10 +5,10 @@ import { usePathname, useRouter } from 'next/navigation'
 import { useState } from 'react'
 
 const pages = [
-  { href: '/admin/dashboard', label: 'Buchungen' },
   { href: '/admin/scan', label: 'Einlass' },
-  { href: '/admin/history', label: 'Einlassverlauf' },
-  { href: '/admin/analytics', label: 'Auswertung' },
+  { href: '/admin/dashboard', label: 'Buchungen' },
+  { href: '/admin/analytics', label: 'Statistik' },
+  { href: '/admin/plays', label: 'Termine' },
 ]
 
 export default function AdminNavigation() {

@@ -88,3 +88,11 @@ export async function cancelBooking(db: D1Database, booking: BookingWithSeats) {
   ])
   return { success: !!results[0].meta.changes }
 }
+
+// Removes a cancelled booking for good, so test entries leave the statistics.
+// A saved Wallet pass must have received the cancellation first, or it would stay valid on the phone.
+export async function deleteCancelledBooking(db: D1Database, id: string) {
+  const result = await db.prepare(`DELETE FROM bookings WHERE id = ? AND status = 'cancelled'
+    AND NOT (wallet_issued = 1 AND wallet_sync_pending = 1)`).bind(id).run()
+  return !!result.meta.changes
+}
