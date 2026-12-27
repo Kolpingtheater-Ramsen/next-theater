@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useInitialRequest } from '@/lib/use-initial-request'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import SeatSelection from '@/components/booking/SeatSelection'
@@ -37,18 +38,22 @@ export default function BookingFlow({ forGuest = false, preview = false }: { for
   const heading = useRef<HTMLHeadingElement>(null)
   const submitting = useRef(false)
 
-  async function loadPlays() {
-    setLoading(true)
-    setError('')
+  const requestPlays = useCallback(async (signal?: AbortSignal) => {
     try {
-      const response = await fetch('/api/plays', { cache: 'no-store' })
+      const response = await fetch('/api/plays', { cache: 'no-store', signal })
       const data = await response.json() as { success: boolean; plays: PlayWithAvailability[] }
       if (!response.ok || !data.success) throw new Error()
-      setPlays(data.plays)
-    } catch { setError('Die Termine konnten nicht geladen werden. Bitte versuche es erneut.') }
-    finally { setLoading(false) }
+      if (!signal?.aborted) setPlays(data.plays)
+    } catch { if (!signal?.aborted) setError('Die Termine konnten nicht geladen werden. Bitte versuche es erneut.') }
+    finally { if (!signal?.aborted) setLoading(false) }
+  }, [])
+  useInitialRequest(requestPlays)
+
+  function loadPlays() {
+    setLoading(true)
+    setError('')
+    return requestPlays()
   }
-  useEffect(() => { void loadPlays() }, [])
   useEffect(() => {
     const back = () => {
       const hash = window.location.hash.slice(1)

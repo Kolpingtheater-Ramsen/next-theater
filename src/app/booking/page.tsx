@@ -6,7 +6,6 @@ import {
 import BookingComingSoon from './BookingComingSoon'
 import BookingFlow from './BookingFlow'
 
-export const runtime = 'edge'
 export const dynamic = 'force-dynamic'
 
 type BookingPageProps = { searchParams?: ReleaseSearchParams }

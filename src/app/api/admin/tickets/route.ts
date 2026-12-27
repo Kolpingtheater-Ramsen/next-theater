@@ -1,15 +1,13 @@
-import { getRequestContext } from '@cloudflare/next-on-pages'
+import { getCloudflareContext } from '@opennextjs/cloudflare'
 import { requireAdminAuth } from '@/lib/admin-auth'
 import { getBookingById } from '@/lib/db'
 import { admissionTicket, ticketJson } from '@/lib/ticket-http'
-
-export const runtime = 'edge'
 
 export async function GET(request: Request) {
   try {
     if (!(await requireAdminAuth(request))) return ticketJson({ error: 'Bitte melde dich an.' }, 401)
     const code = new URL(request.url).searchParams.get('code') || ''
-    const { env } = getRequestContext()
+    const { env } = getCloudflareContext()
     let id = code
     if (code.startsWith('KTR1:')) {
       const row = await env.DB.prepare('SELECT id FROM bookings WHERE admission_token = ?')

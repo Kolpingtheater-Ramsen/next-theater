@@ -1,4 +1,4 @@
-import { getRequestContext } from '@cloudflare/next-on-pages'
+import { getCloudflareContext } from '@opennextjs/cloudflare'
 import { createBooking, getBookingByRequestKey, getBookedSeatsForPlay, getPlayById } from '@/lib/db'
 import { emailConfig, sendBookingConfirmation } from '@/lib/email'
 import { sendDiscordSeatUpdate } from '@/lib/discord'
@@ -7,11 +7,10 @@ import { readBody, rateLimit, sameOrigin, ticketJson } from '@/lib/ticket-http'
 import { requireAdminAuth } from '@/lib/admin-auth'
 import { isRomeoJuliaPerformance, isWinterReleaseLive } from '@/lib/winter-release'
 
-export const runtime = 'edge'
 export async function POST(request: Request) {
   if (!sameOrigin(request)) return ticketJson({ error: 'Ungültige Anfrage.' },403)
   try {
-    const { env } = getRequestContext()
+    const { env } = getCloudflareContext()
     const body = await readBody(request)
     const { playId, seats, requestKey } = body
     if (typeof playId !== 'string' || typeof body.name !== 'string' || typeof body.email !== 'string' || typeof requestKey !== 'string' || !/^[a-f0-9-]{36}$/.test(requestKey)) {
@@ -62,7 +61,7 @@ export async function POST(request: Request) {
     try {
       await env.DB.prepare('UPDATE bookings SET email_status = ? WHERE id = ?').bind(sent.status,id).run()
     } catch { console.error('Could not record email delivery status') }
-    getRequestContext().ctx.waitUntil(sendDiscordSeatUpdate({webhookUrl:env.DISCORD_WEBHOOK_URL,showLabel:play.display_date,seatCount:seats.length,availableSeatCount:play.total_seats-bookedSeats.length-seats.length,action:'booked'}))
+    getCloudflareContext().ctx.waitUntil(sendDiscordSeatUpdate({webhookUrl:env.DISCORD_WEBHOOK_URL,showLabel:play.display_date,seatCount:seats.length,availableSeatCount:play.total_seats-bookedSeats.length-seats.length,action:'booked'}))
     return ticketJson({success:true,bookingId:id,emailStatus:sent.status},201)
   } catch (error) {
     if (error instanceof SyntaxError) return ticketJson({error:'Ungültige Anfrage.'},400)

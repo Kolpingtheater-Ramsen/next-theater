@@ -1,5 +1,6 @@
 'use client'
 
+import { useInitialRequest } from '@/lib/use-initial-request'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { BookingWithSeats, Play } from '@/types/database'
@@ -19,31 +20,32 @@ export function useAdminData(refreshMs = 0) {
   const issued = useRef(0)
   const shown = useRef(0)
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (signal?: AbortSignal) => {
     const request = ++issued.current
     try {
       const responses = await Promise.all([
-        fetch('/api/admin/plays', { cache: 'no-store' }),
-        fetch('/api/admin/bookings?include=cancelled', { cache: 'no-store' }),
+        fetch('/api/admin/plays', { cache: 'no-store', signal }),
+        fetch('/api/admin/bookings?include=cancelled', { cache: 'no-store', signal }),
       ])
+      if (signal?.aborted) return
       if (responses.some(response => response.status === 401)) { router.replace('/admin'); return }
       const [playData, bookingData] = await Promise.all(responses.map(response => response.json())) as [
         { success: boolean; plays?: AdminPlay[] }, { success: boolean; bookings?: BookingWithSeats[] },
       ]
       if (!playData.success || !bookingData.success) throw new Error('load')
-      if (request <= shown.current) return
+      if (signal?.aborted || request <= shown.current) return
       shown.current = request
       setPlays(playData.plays || [])
       setBookings(bookingData.bookings || [])
       setUpdatedAt(new Date())
       setError('')
     } catch {
-      if (request > shown.current) setError('Keine Verbindung. Der angezeigte Stand kann veraltet sein.')
+      if (!signal?.aborted && request > shown.current) setError('Keine Verbindung. Der angezeigte Stand kann veraltet sein.')
     }
   }, [router])
 
+  useInitialRequest(reload)
   useEffect(() => {
-    void reload()
     const refresh = () => { if (!document.hidden) void reload() }
     document.addEventListener('visibilitychange', refresh)
     const timer = refreshMs ? window.setInterval(refresh, refreshMs) : undefined

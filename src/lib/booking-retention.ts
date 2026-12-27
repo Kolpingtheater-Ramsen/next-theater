@@ -1,4 +1,3 @@
-import type { D1Database } from '@/types/env'
 import type { Play } from '@/types/database'
 import { DEFAULT_TIMEZONE, performanceStart } from './tickets'
 

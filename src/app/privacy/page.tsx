@@ -91,7 +91,7 @@ export default function PrivacyPage() {
             >
               <path d='M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z' />
             </svg>
-            <h2 className='font-display text-2xl font-bold text-site-50'>Hosting (Cloudflare Pages)</h2>
+            <h2 className='font-display text-2xl font-bold text-site-50'>Hosting (Cloudflare Workers)</h2>
           </div>
 
           <div className='space-y-4 text-site-100'>

@@ -1,6 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useInitialRequest } from '@/lib/use-initial-request'
+import { useCallback, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import SeatSelection from '@/components/booking/SeatSelection'
@@ -9,8 +10,6 @@ import SeatWarning from '@/components/booking/SeatWarning'
 import type { SeatPolicyResult } from '@/lib/seat-policy'
 import { formatDay, hasStarted, seatLabel } from '@/lib/tickets'
 import type { BookingWithSeats } from '@/types/database'
-
-export const runtime = 'edge'
 
 export default function EditBookingPage() {
   const { bookingId } = useParams<{ bookingId: string }>()
@@ -25,24 +24,32 @@ export default function EditBookingPage() {
   const [seatNotice, setSeatNotice] = useState<SeatPolicyResult | null>(null)
   const [error, setError] = useState('')
   const endpoint = `/api/bookings/${encodeURIComponent(bookingId)}`
-  const load = useCallback(async () => {
-    setLoading(true); setReady(false); setError('')
+  const requestTicket = useCallback(async (signal?: AbortSignal) => {
     try {
-      const response = await fetch(endpoint, { cache: 'no-store' })
+      const response = await fetch(endpoint, { cache: 'no-store', signal })
       const data = await response.json() as { success: boolean; booking: BookingWithSeats; error?: string }
       if (!response.ok || !data.booking?.play) throw new Error(data.error || 'Ticket nicht gefunden.')
+      if (signal?.aborted) return
       setBooking(data.booking)
       setSeats(data.booking.seats)
       if (data.booking.status !== 'confirmed' || data.booking.checked_in_at || hasStarted(data.booking.play)) return
-      const availability = await fetch(`/api/plays/${data.booking.play_id}/seats`, { cache: 'no-store' })
+      const availability = await fetch(`/api/plays/${data.booking.play_id}/seats`, { cache: 'no-store', signal })
       const result = await availability.json() as { success: boolean; bookedSeats: number[] }
       if (!availability.ok || !result.success) throw new Error('Die freien Plätze konnten nicht geladen werden. Bitte versuche es erneut.')
+      if (signal?.aborted) return
       setBooked(result.bookedSeats.filter((seat: number) => !data.booking.seats.includes(seat)))
       setReady(true)
-    } catch (err) { setError(err instanceof Error ? err.message : 'Das Ticket konnte nicht geladen werden.') }
-    finally { setLoading(false) }
+    } catch (err) { if (!signal?.aborted) setError(err instanceof Error ? err.message : 'Das Ticket konnte nicht geladen werden.') }
+    finally { if (!signal?.aborted) setLoading(false) }
   }, [endpoint])
-  useEffect(() => { void load() }, [load])
+  useInitialRequest(requestTicket)
+
+  function load() {
+    setLoading(true)
+    setReady(false)
+    setError('')
+    return requestTicket()
+  }
   async function save() {
     if (!booking || !ready || busy) return
     setBusy(true); setError('')

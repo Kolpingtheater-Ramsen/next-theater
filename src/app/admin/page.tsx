@@ -3,7 +3,6 @@ import { redirect } from 'next/navigation'
 import { hasAdminSession } from '@/lib/admin-auth'
 import AdminLoginForm from './AdminLoginForm'
 
-export const runtime = 'edge'
 export const dynamic = 'force-dynamic'
 
 type Props = { searchParams: Promise<{ weiter?: string | string[] }> }

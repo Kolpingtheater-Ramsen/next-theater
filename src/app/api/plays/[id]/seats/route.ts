@@ -1,10 +1,9 @@
-import { getRequestContext } from '@cloudflare/next-on-pages'
+import { getCloudflareContext } from '@opennextjs/cloudflare'
 import { getBookedSeatsForPlay,getPlayById } from '@/lib/db'
 import { ticketJson } from '@/lib/ticket-http'
-export const runtime = 'edge'
 export async function GET(_request:Request,{params}:{params:Promise<{id:string}>}) {
   try {
-    const db=getRequestContext().env.DB, id=(await params).id
+    const db=getCloudflareContext().env.DB, id=(await params).id
     const play=await getPlayById(db,id)
     if(!play || play.published === 0) return ticketJson({success:false,error:'Vorstellung nicht gefunden.'},404)
     const bookedSeats=await getBookedSeatsForPlay(db,id)

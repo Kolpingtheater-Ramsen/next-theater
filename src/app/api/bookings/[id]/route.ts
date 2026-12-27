@@ -1,4 +1,4 @@
-import { getRequestContext } from '@cloudflare/next-on-pages'
+import { getCloudflareContext } from '@opennextjs/cloudflare'
 import { getBookingById, cancelBooking, getBookedSeatsForPlay, updateBookingSeats } from '@/lib/db'
 import { emailConfig, sendCancellationConfirmation, sendBookingModification } from '@/lib/email'
 import { sendDiscordSeatUpdate } from '@/lib/discord'
@@ -6,14 +6,13 @@ import { hasStarted, validSeats } from '@/lib/tickets'
 import { guestTicket, readBody, sameOrigin, ticketJson } from '@/lib/ticket-http'
 import { syncWalletPass, walletConfigured } from '@/lib/google-wallet'
 
-export const runtime = 'edge'
 type Context = { params: Promise<{ id:string }> }
 export async function GET(_request: Request,{params}:Context) {
   try {
-    const {env} = getRequestContext()
+    const {env} = getCloudflareContext()
     const booking = await getBookingById(env.DB,(await params).id)
     if (!booking) return ticketJson({error:'Buchung nicht gefunden. Bitte prüfe deinen Ticketlink.'},404)
-    if (booking.wallet_sync_pending && booking.wallet_issued) getRequestContext().ctx.waitUntil(syncWalletPass(env,booking.id))
+    if (booking.wallet_sync_pending && booking.wallet_issued) getCloudflareContext().ctx.waitUntil(syncWalletPass(env,booking.id))
     return ticketJson({success:true,booking:guestTicket(booking),walletAvailable:walletConfigured(env)})
   } catch { return ticketJson({error:'Dein Ticket konnte gerade nicht geladen werden. Bitte versuche es erneut.'},503) }
 }
@@ -21,7 +20,7 @@ export async function GET(_request: Request,{params}:Context) {
 async function change(request:Request,{params}:Context,cancel:boolean) {
   if (!sameOrigin(request)) return ticketJson({error:'Ungültige Anfrage.'},403)
   try {
-    const {env,ctx} = getRequestContext()
+    const {env,ctx} = getCloudflareContext()
     const booking = await getBookingById(env.DB,(await params).id)
     if (!booking?.play) return ticketJson({error:'Buchung nicht gefunden.'},404)
     if (booking.checked_in_at) return ticketJson({error:'Schon Gäste eingelassen. Bitte wende dich an das Team am Einlass.'},409)

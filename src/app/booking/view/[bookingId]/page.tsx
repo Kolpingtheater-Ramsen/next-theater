@@ -1,5 +1,6 @@
 'use client'
 
+import { useInitialRequest } from '@/lib/use-initial-request'
 import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
@@ -10,8 +11,6 @@ import TicketSupportNotice from '@/components/booking/TicketSupportNotice'
 import { admittedSeats, admissionCode, DEFAULT_VENUE, formatDay, hasStarted, performanceStart, seatLabel, ticketCalendar } from '@/lib/tickets'
 import type { BookingWithSeats } from '@/types/database'
 
-export const runtime = 'edge'
-
 export default function BookingViewPage() {
   const { bookingId } = useParams<{ bookingId: string }>()
   const [booking, setBooking] = useState<BookingWithSeats | null>(null)
@@ -21,22 +20,27 @@ export default function BookingViewPage() {
   const [busy, setBusy] = useState('')
   const [wallet, setWallet] = useState(false)
   const [cancel, setCancel] = useState(false)
-  const [now, setNow] = useState(Date.now())
+  const [now, setNow] = useState(Date.now)
   const endpoint = `/api/bookings/${encodeURIComponent(bookingId)}`
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    setError('')
+  const requestTicket = useCallback(async (signal?: AbortSignal) => {
     try {
-      const response = await fetch(endpoint, { cache: 'no-store' })
+      const response = await fetch(endpoint, { cache: 'no-store', signal })
       const data = await response.json() as { success: boolean; booking: BookingWithSeats; walletAvailable: boolean; error?: string }
       if (!response.ok || !data.booking) throw new Error(data.error || 'Das Ticket konnte nicht geladen werden.')
+      if (signal?.aborted) return
       setBooking(data.booking)
       setWallet(data.walletAvailable)
-    } catch (err) { setError(err instanceof Error ? err.message : 'Dein Ticket konnte nicht geladen werden.') }
-    finally { setLoading(false) }
+    } catch (err) { if (!signal?.aborted) setError(err instanceof Error ? err.message : 'Dein Ticket konnte nicht geladen werden.') }
+    finally { if (!signal?.aborted) setLoading(false) }
   }, [endpoint])
-  useEffect(() => { void load() }, [load])
+  useInitialRequest(requestTicket)
+
+  function load() {
+    setLoading(true)
+    setError('')
+    return requestTicket()
+  }
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(id) }, [])
 
   async function action(kind: 'cancel' | 'email' | 'wallet') {

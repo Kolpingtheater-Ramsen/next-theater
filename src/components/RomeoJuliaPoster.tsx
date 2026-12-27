@@ -10,11 +10,6 @@ const posterAlt =
 
 export default function RomeoJuliaPoster() {
   const [open, setOpen] = useState(false)
-  const [mounted, setMounted] = useState(false)
-
-  useEffect(() => {
-    setMounted(true)
-  }, [])
 
   useEffect(() => {
     if (!open) return
@@ -55,7 +50,7 @@ export default function RomeoJuliaPoster() {
         </span>
       </button>
 
-      {mounted && open
+      {open
         ? createPortal(
             <div
               className='fixed inset-0 z-50 flex items-center justify-center bg-black/92 p-4 backdrop-blur-md sm:p-8'

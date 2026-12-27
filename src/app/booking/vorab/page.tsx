@@ -4,7 +4,6 @@ import { redirect } from 'next/navigation'
 import { hasAdminSession } from '@/lib/admin-auth'
 import BookingFlow from '../BookingFlow'
 
-export const runtime = 'edge'
 export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = {

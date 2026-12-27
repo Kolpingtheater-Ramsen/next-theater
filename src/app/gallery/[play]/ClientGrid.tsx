@@ -122,7 +122,7 @@ export default function ClientGrid({
       return
     }
     // Make sure no stale slide direction leaks into the open morph.
-    delete document.documentElement.dataset.slide
+    document.documentElement.removeAttribute('data-slide')
     // 1) Name the source card synchronously so the OLD snapshot has it.
     flushSync(() => setMorphIndex(i))
     // 2) Start the transition; inside, flip openIndex so the lightbox mounts
@@ -144,7 +144,7 @@ export default function ClientGrid({
       setOpenIndex(null)
       return
     }
-    delete document.documentElement.dataset.slide
+    document.documentElement.removeAttribute('data-slide')
     // 1) Mark the destination card so it can reclaim the name in the NEW snap
     //    (the card currently has no name because openIndex === index).
     flushSync(() => setMorphIndex(current))
@@ -173,12 +173,12 @@ export default function ClientGrid({
     }
     // Signal direction to the CSS so ::view-transition-old/new get the right
     // slide keyframes. Cleared after the transition finishes.
-    document.documentElement.dataset.slide = direction
+    document.documentElement.setAttribute('data-slide', direction)
     const t = doc.startViewTransition(() => flushSync(step))
     const done =
       (t && typeof t === 'object' && 'finished' in t && t.finished) || null
     const clear = () => {
-      delete document.documentElement.dataset.slide
+      document.documentElement.removeAttribute('data-slide')
     }
     if (done) done.finally(clear)
     else clear()

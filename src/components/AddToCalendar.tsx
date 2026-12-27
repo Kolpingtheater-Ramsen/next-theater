@@ -1,6 +1,13 @@
 "use client"
 
-import { useState, useEffect } from 'react'
+import { useSyncExternalStore } from 'react'
+
+const subscribe = () => () => {}
+function getPlatform() {
+  const agent = navigator.userAgent.toLowerCase()
+  if (/iphone|ipad|ipod/.test(agent)) return 'ios'
+  return /android/.test(agent) ? 'android' : 'other'
+}
 
 type AddToCalendarProps = {
   eventTitle: string
@@ -24,18 +31,7 @@ export default function AddToCalendar({
   bookingId,
   name,
 }: AddToCalendarProps) {
-  const [platform, setPlatform] = useState<'ios' | 'android' | 'other'>('other')
-
-  useEffect(() => {
-    const userAgent = navigator.userAgent.toLowerCase()
-    if (/iphone|ipad|ipod/.test(userAgent)) {
-      setPlatform('ios')
-    } else if (/android/.test(userAgent)) {
-      setPlatform('android')
-    } else {
-      setPlatform('other')
-    }
-  }, [])
+  const platform = useSyncExternalStore(subscribe, getPlatform, () => 'other')
 
   const generateICS = () => {
     // Parse the date and time

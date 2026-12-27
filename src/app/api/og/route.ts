@@ -1,7 +1,7 @@
 import { ImageResponse } from 'next/og'
 import React from 'react'
 
-export const runtime = 'edge'
+export const dynamic = 'force-static'
 
 export async function GET() {
   const element = React.createElement(

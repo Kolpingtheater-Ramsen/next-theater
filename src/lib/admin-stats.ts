@@ -1,4 +1,3 @@
-import type { D1Database } from '@/types/env'
 import { databaseTime } from './admin-guests'
 import { performanceStart, seatNumbers, SEATS_PER_ROW } from './tickets'
 

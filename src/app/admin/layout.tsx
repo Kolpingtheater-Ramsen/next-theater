@@ -2,9 +2,7 @@ import type { Metadata } from 'next'
 import AdminNavigation from '@/components/admin/AdminNavigation'
 import './admin.css'
 
-// Static Pages HTML receives an additional analytics script at the CDN.
-// Deliver the administration through the same private edge route as login.
-export const runtime = 'edge'
+// Keep the entire administration dynamic, with the same private headers as login.
 export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = {

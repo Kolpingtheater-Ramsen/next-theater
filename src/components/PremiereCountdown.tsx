@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useClock } from '@/lib/use-clock'
 
 type Props = {
   targetISO: string
@@ -20,15 +20,10 @@ function diffParts(target: number, now: number) {
 
 export default function PremiereCountdown({ targetISO, label = 'Bis zur Premiere' }: Props) {
   const target = new Date(targetISO).getTime()
-  const [parts, setParts] = useState<ReturnType<typeof diffParts> | null>(null)
-
-  useEffect(() => {
-    setParts(diffParts(target, Date.now()))
-    const t = setInterval(() => setParts(diffParts(target, Date.now())), 1000)
-    return () => clearInterval(t)
-  }, [target])
-
-  if (!parts || parts.done) return null
+  const now = useClock(1000, target)
+  if (now === null || !Number.isFinite(target)) return null
+  const parts = diffParts(target, now)
+  if (parts.done) return null
 
   const units: { v: number; l: string }[] = [
     { v: parts.days, l: 'Tage' },

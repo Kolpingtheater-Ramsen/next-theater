@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getRequestContext } from '@cloudflare/next-on-pages'
+import { getCloudflareContext } from '@opennextjs/cloudflare'
 import { requireAdminAuth } from '@/lib/admin-auth'
 import type { BookingWithSeats } from '@/types/database'
 import { admittedSeats, seatLabel } from '@/lib/tickets'
@@ -77,7 +77,6 @@ const createCsvResponse = (bookings: BookingWithSeats[], filenameSuffix: string)
  * GET /api/admin/bookings?playId=xxx
  * Returns all bookings for a specific play (admin only)
  */
-export const runtime = 'edge'
 
 export async function GET(request: NextRequest) {
   try {
@@ -103,7 +102,7 @@ export async function GET(request: NextRequest) {
     const wantsCsv = formatParam?.toLowerCase() === 'csv'
     
     // Get D1 database
-    const { env } = getRequestContext()
+    const { env } = getCloudflareContext()
     const db = env.DB
     
     let query: string

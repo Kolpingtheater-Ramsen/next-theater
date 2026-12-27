@@ -1,12 +1,8 @@
 import type { NextConfig } from 'next'
-import { setupDevPlatform } from '@cloudflare/next-on-pages/next-dev'
+import { initOpenNextCloudflareForDev } from '@opennextjs/cloudflare'
 
 const nextConfig: NextConfig = {
-  webpack(config) {
-    // Resend's optional React renderer is unused. We supply both HTML and text.
-    config.resolve.alias['@react-email/render'] = false
-    return config
-  },
+  poweredByHeader: false,
   async headers() {
     const headers = [
       { key: 'Cache-Control', value: 'private, no-store, no-transform' },
@@ -29,16 +25,14 @@ const nextConfig: NextConfig = {
       { source: '/admin/history', destination: '/admin/scan', permanent: false },
     ]
   },
+  // Posters and thumbnails are optimized by the build scripts and served by ASSETS.
   images: {
-    unoptimized: false,
+    unoptimized: true,
   },
 }
 
-// Setup development platform in an async context
 if (process.env.NODE_ENV === 'development') {
-  ;(async () => {
-    await setupDevPlatform()
-  })()
+  void initOpenNextCloudflareForDev()
 }
 
 export default nextConfig

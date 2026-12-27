@@ -1,31 +1,16 @@
-# Local Development Environment Variables
-# Copy this file to .dev.vars and set your values
+# Copy to .dev.vars for local development. Use only a local test password.
+# Example generation in a shell without putting the password in its history:
+# read -rs PW; printf '%s' "$PW" | shasum -a 256; unset PW
+ADMIN_PASSWORD_HASH=
 
-# Admin password hash (SHA-256)
-# Default password: "admin"
-# To generate a new hash, run: echo -n "your-password" | shasum -a 256
-ADMIN_PASSWORD_HASH=8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918
+# Leave delivery disabled for local tests. Production values are Worker secrets.
+RESEND_API_KEY=
+FROM_EMAIL=
+THEATER_NAME=
+REPLY_TO_EMAIL=
+DISCORD_WEBHOOK_URL=
 
-# Email Configuration (Resend)
-# Get your API key from: https://resend.com/api-keys
-# Free tier: 100 emails/day, 3,000/month
-RESEND_API_KEY=your-resend-api-key-here
-
-# Email Sender Configuration
-# FROM_EMAIL must be a verified domain in Resend
-# For testing, use: onboarding@resend.dev
-# For production, add your domain: noreply@yourdomain.com
-FROM_EMAIL=onboarding@resend.dev
-
-# Theater Information
-THEATER_NAME="Kolpingtheater Ramsen"
-REPLY_TO_EMAIL=your-theater-email@gmail.com
-
-DISCORD_WEBHOOK_URL=your-discord-webhook-url-here
-
-# Google Wallet stays hidden until credentials and publishing access are ready.
-# Use Cloudflare secrets in production; keep private keys out of Git.
 GOOGLE_WALLET_ENABLED=false
-# GOOGLE_WALLET_ISSUER_ID=
-# GOOGLE_WALLET_CLIENT_EMAIL=
-# GOOGLE_WALLET_PRIVATE_KEY=
+GOOGLE_WALLET_ISSUER_ID=
+GOOGLE_WALLET_CLIENT_EMAIL=
+GOOGLE_WALLET_PRIVATE_KEY=

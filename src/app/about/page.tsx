@@ -88,77 +88,69 @@ function SectionHead({
 
 function ProductionCard({ entry }: { entry: TimelineItem }) {
   const hasGallery = !!entry.galleryHash
-  const Wrapper = ({ children }: { children: React.ReactNode }) =>
-    hasGallery ? (
-      <Link href={`/gallery/${entry.galleryHash}`} className='block group/card'>
-        {children}
-      </Link>
-    ) : (
-      <div className='block group/card'>{children}</div>
-    )
+  const card = (
+    <article className='relative grid sm:grid-cols-[200px_1fr] gap-5 sm:gap-7'>
+      {/* Poster */}
+      <div
+        className='relative aspect-[2/3] overflow-hidden rounded-xl border-epic bg-site-900 shadow-[0_18px_50px_-12px_rgba(0,0,0,0.8)] transition-transform duration-700 group-hover/card:-translate-y-1'
+        style={{ backgroundColor: entry.dominantColor }}
+      >
+        <Image
+          src={`/img/${entry.image}`}
+          alt={entry.header}
+          fill
+          sizes='(min-width: 640px) 200px, 100vw'
+          className='object-cover object-center transition-all duration-[900ms] ease-out group-hover/card:scale-[1.06]'
+        />
+        <div className='sweep' aria-hidden />
+        <div className='absolute inset-0 scanlines opacity-20' aria-hidden />
+        <div className='absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent' aria-hidden />
 
-  return (
-    <Wrapper>
-      <article className='relative grid sm:grid-cols-[200px_1fr] gap-5 sm:gap-7'>
-        {/* Poster */}
-        <div
-          className='relative aspect-[2/3] overflow-hidden rounded-xl border-epic bg-site-900 shadow-[0_18px_50px_-12px_rgba(0,0,0,0.8)] transition-transform duration-700 group-hover/card:-translate-y-1'
-          style={{ backgroundColor: entry.dominantColor }}
-        >
-          <Image
-            src={`/img/${entry.image}`}
-            alt={entry.header}
-            fill
-            sizes='(min-width: 640px) 200px, 100vw'
-            className='object-cover object-center transition-all duration-[900ms] ease-out group-hover/card:scale-[1.06]'
-          />
-          <div className='sweep' aria-hidden />
-          <div className='absolute inset-0 scanlines opacity-20' aria-hidden />
-          <div className='absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent' aria-hidden />
+        {/* corner tick marks */}
+        <span className='absolute top-2 left-2 w-3 h-3 border-l border-t border-kolping-400/60' aria-hidden />
+        <span className='absolute top-2 right-2 w-3 h-3 border-r border-t border-kolping-400/60' aria-hidden />
+        <span className='absolute bottom-2 left-2 w-3 h-3 border-l border-b border-kolping-400/60' aria-hidden />
+        <span className='absolute bottom-2 right-2 w-3 h-3 border-r border-b border-kolping-400/60' aria-hidden />
 
-          {/* corner tick marks */}
-          <span className='absolute top-2 left-2 w-3 h-3 border-l border-t border-kolping-400/60' aria-hidden />
-          <span className='absolute top-2 right-2 w-3 h-3 border-r border-t border-kolping-400/60' aria-hidden />
-          <span className='absolute bottom-2 left-2 w-3 h-3 border-l border-b border-kolping-400/60' aria-hidden />
-          <span className='absolute bottom-2 right-2 w-3 h-3 border-r border-b border-kolping-400/60' aria-hidden />
-
-          <div className='absolute inset-x-0 bottom-0 p-3 z-10'>
-            <div className='text-[9px] font-mono uppercase tracking-[0.3em] text-kolping-300/90'>
-              {entry.month}
-            </div>
+        <div className='absolute inset-x-0 bottom-0 p-3 z-10'>
+          <div className='text-[9px] font-mono uppercase tracking-[0.3em] text-kolping-300/90'>
+            {entry.month}
           </div>
         </div>
+      </div>
 
-        {/* Text block */}
-        <div className='flex flex-col justify-center space-y-3'>
-          <div className='flex items-center gap-3 flex-wrap'>
-            <span className='font-mono text-[10px] uppercase tracking-[0.3em] text-site-300'>
-              {entry.month} {entry.year}
-            </span>
-            {hasGallery && (
-              <span className='inline-flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.25em] text-kolping-400 px-2 py-0.5 rounded-sm bg-kolping-500/10 border border-kolping-500/30'>
-                <span className='w-1 h-1 rounded-full bg-kolping-400 animate-pulse' />
-                Galerie
-              </span>
-            )}
-          </div>
-          <h3 className='font-display text-2xl sm:text-3xl uppercase tracking-tight text-site-50 group-hover/card:text-kolping-400 transition-colors leading-tight'>
-            {entry.header}
-          </h3>
-          <div className='hairline-gold w-10 group-hover/card:w-24 transition-all duration-500' />
-          <p className='text-sm sm:text-base text-site-100 leading-relaxed max-w-prose'>
-            {entry.text}
-          </p>
+      {/* Text block */}
+      <div className='flex flex-col justify-center space-y-3'>
+        <div className='flex items-center gap-3 flex-wrap'>
+          <span className='font-mono text-[10px] uppercase tracking-[0.3em] text-site-300'>
+            {entry.month} {entry.year}
+          </span>
           {hasGallery && (
-            <div className='inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.3em] text-kolping-400 group-hover/card:text-kolping-500 transition-colors'>
-              Galerie ansehen
-              <span className='transition-transform duration-300 group-hover/card:translate-x-1'>→</span>
-            </div>
+            <span className='inline-flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.25em] text-kolping-400 px-2 py-0.5 rounded-sm bg-kolping-500/10 border border-kolping-500/30'>
+              <span className='w-1 h-1 rounded-full bg-kolping-400 animate-pulse' />
+              Galerie
+            </span>
           )}
         </div>
-      </article>
-    </Wrapper>
+        <h3 className='font-display text-2xl sm:text-3xl uppercase tracking-tight text-site-50 group-hover/card:text-kolping-400 transition-colors leading-tight'>
+          {entry.header}
+        </h3>
+        <div className='hairline-gold w-10 group-hover/card:w-24 transition-all duration-500' />
+        <p className='text-sm sm:text-base text-site-100 leading-relaxed max-w-prose'>
+          {entry.text}
+        </p>
+        {hasGallery && (
+          <div className='inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.3em] text-kolping-400 group-hover/card:text-kolping-500 transition-colors'>
+            Galerie ansehen
+            <span className='transition-transform duration-300 group-hover/card:translate-x-1'>→</span>
+          </div>
+        )}
+      </div>
+    </article>
   )
+  return hasGallery
+    ? <Link href={`/gallery/${entry.galleryHash}`} className='block group/card'>{card}</Link>
+    : <div className='block group/card'>{card}</div>
 }
 
 function EventChip({ entry }: { entry: TimelineItem }) {

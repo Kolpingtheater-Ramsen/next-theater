@@ -1,6 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useInitialRequest } from '@/lib/use-initial-request'
+import { useCallback, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
@@ -63,21 +64,22 @@ export default function StatisticsPage() {
   const [playId, setPlayId] = useState('all')
   const [error, setError] = useState('')
 
-  const load = useCallback(async () => {
-    setError('')
+  const load = useCallback(async (signal?: AbortSignal) => {
     try {
-      const response = await fetch('/api/admin/analytics', { cache: 'no-store' })
+      const response = await fetch('/api/admin/analytics', { cache: 'no-store', signal })
       if (response.status === 401) { router.replace('/admin'); return }
       const result = await response.json() as { success?: boolean; data?: StatsData }
       if (!result.success || !result.data) throw new Error('load')
+      if (signal?.aborted) return
+      setError('')
       setData(result.data)
       setUpdatedAt(new Date())
     } catch {
-      setError('Die Statistik konnte nicht geladen werden.')
+      if (!signal?.aborted) setError('Die Statistik konnte nicht geladen werden.')
     }
   }, [router])
 
-  useEffect(() => { void load() }, [load])
+  useInitialRequest(load)
 
   if (!data) {
     return (

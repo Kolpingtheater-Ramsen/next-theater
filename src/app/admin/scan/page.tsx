@@ -36,9 +36,7 @@ export default function AdmissionPage() {
   const [actionError, setActionError] = useState('')
 
   // Chosen once: the list must not jump to the next show while someone is working in it.
-  useEffect(() => {
-    if (!playId && plays.length) setPlayId(currentPerformance(plays)!.id)
-  }, [plays, playId])
+  if (!playId && plays.length) setPlayId(currentPerformance(plays)!.id)
 
   useEffect(() => {
     if (!toast) return
@@ -88,7 +86,7 @@ export default function AdmissionPage() {
     setSheet({ kind: 'loading' })
     try {
       const response = await fetch(`/api/admin/tickets?code=${encodeURIComponent(ticketCode)}`, { cache: 'no-store' })
-      if (response.status === 401) { window.location.assign('/admin'); return }
+      if (response.status === 401) { window.location.replace('/admin'); return }
       const data = await response.json() as { success?: boolean; booking?: BookingWithSeats; error?: string }
       setSheet(data.success && data.booking
         ? { kind: 'guest', id: data.booking.id, scanned, found: data.booking }

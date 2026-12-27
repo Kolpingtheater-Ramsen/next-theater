@@ -1,9 +1,7 @@
-import { getRequestContext } from '@cloudflare/next-on-pages'
+import { getCloudflareContext } from '@opennextjs/cloudflare'
 import { requireAdminAuth } from '@/lib/admin-auth'
 import { readBody, ticketJson } from '@/lib/ticket-http'
 import { MAX_CAPACITY } from '@/lib/tickets'
-
-export const runtime = 'edge'
 
 function parsePlay(body: Record<string, unknown>) {
   const { date, time, total_seats: capacity = 78 } = body
@@ -21,7 +19,7 @@ function parsePlay(body: Record<string, unknown>) {
 export async function GET(request: Request) {
   try {
     if (!(await requireAdminAuth(request))) return ticketJson({ success: false, error: 'Bitte melde dich an.' }, 401)
-    const result = await getRequestContext().env.DB.prepare(`
+    const result = await getCloudflareContext().env.DB.prepare(`
       SELECT p.id, p.title, p.date, p.time, p.display_date, p.total_seats, p.created_at,
         COUNT(b.id) AS booking_count
       FROM plays p LEFT JOIN bookings b ON p.id = b.play_id AND b.status != 'cancelled'
@@ -43,7 +41,7 @@ const editable = `id = ? AND NOT EXISTS (
 async function change(request: Request) {
   try {
     if (!(await requireAdminAuth(request))) return ticketJson({ success: false, error: 'Bitte melde dich an.' }, 401)
-    const db = getRequestContext().env.DB
+    const db = getCloudflareContext().env.DB
     const body = await readBody(request)
     const id = request.method === 'POST' ? `play-${crypto.randomUUID()}` : body.id
     if (typeof id !== 'string' || !id) return ticketJson({ success: false, error: 'Vorstellung fehlt.' }, 400)

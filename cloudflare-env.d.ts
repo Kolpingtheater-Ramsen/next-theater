@@ -1,4 +1,4 @@
-// Cloudflare Next.js on Pages environment type augmentation
+// Cloudflare Workers environment type augmentation
 /// <reference types="@cloudflare/workers-types" />
 
 declare global {
@@ -7,6 +7,8 @@ declare global {
     GOOGLE_WALLET_ISSUER_ID?: string
     GOOGLE_WALLET_CLIENT_EMAIL?: string
     GOOGLE_WALLET_PRIVATE_KEY?: string
+    ASSETS: Fetcher
+    WORKER_SELF_REFERENCE: Fetcher
     DB: D1Database
     ADMIN_PASSWORD_HASH?: string
     RESEND_API_KEY?: string

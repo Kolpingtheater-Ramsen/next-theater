@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo } from 'react'
+import { useClock } from '@/lib/use-clock'
 
 type ShowTime = {
   dateTime: string // ISO date string with timezone
@@ -16,12 +16,9 @@ const SHOWS: ShowTime[] = [
 ]
 
 export default function ShowSchedule() {
-  const now = Date.now()
-
-  const upcomingShows = useMemo(() => {
-    return SHOWS.filter((show) => new Date(show.dateTime).getTime() > now)
-  }, [now])
-
+  const now = useClock(30_000)
+  if (now === null) return null
+  const upcomingShows = SHOWS.filter(show => new Date(show.dateTime).getTime() > now)
   const allDone = upcomingShows.length === 0
 
   if (allDone) {

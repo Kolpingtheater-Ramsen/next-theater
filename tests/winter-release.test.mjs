@@ -81,8 +81,8 @@ test('preview parameter enables winter preview on both localhost and production 
   assert.equal(homeHref(false), '/')
 })
 
-test('homepage configures dynamic edge rendering, Kreativbuehne branding, 50 min duration, FAQ, support and preview noindex', () => {
-  assert.match(homeSource, /export const runtime = 'edge'/)
+test('homepage configures dynamic rendering, Kreativbuehne branding, 50 min duration, FAQ, support and preview noindex', () => {
+  assert.doesNotMatch(homeSource, /export const runtime = 'edge'/)
   assert.match(homeSource, /export const dynamic = 'force-dynamic'/)
   assert.match(homeSource, /data-home-state='winter-show'/)
   assert.doesNotMatch(homeSource, /data-home-state='post-show'/)
@@ -123,7 +123,7 @@ test('homepage configures dynamic edge rendering, Kreativbuehne branding, 50 min
 })
 
 test('booking routes use Kreativbuehne branding, support contact, preview noindex, and gate booking until Dec 1', () => {
-  assert.match(bookingPageSource, /export const runtime = 'edge'/)
+  assert.doesNotMatch(bookingPageSource, /export const runtime = 'edge'/)
   assert.match(bookingPageSource, /export const dynamic = 'force-dynamic'/)
   assert.match(bookingPageSource, /robots:\s*\{\s*index:\s*false,\s*follow:\s*false\s*\}/)
   assert.match(bookingPageSource, /BookingComingSoon/)

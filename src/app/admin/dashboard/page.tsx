@@ -50,7 +50,7 @@ export default function BookingsPage() {
     setNotice(null)
     try {
       const response = await fetch(url, init)
-      if (response.status === 401) { window.location.assign('/admin'); return }
+      if (response.status === 401) { window.location.replace('/admin'); return }
       const data = await response.json() as { success?: boolean; error?: string }
       if (!data.success) {
         setNotice({ text: failure || data.error || 'Das hat nicht geklappt.', error: true })

@@ -1,13 +1,12 @@
-import { getRequestContext } from '@cloudflare/next-on-pages'
+import { getCloudflareContext } from '@opennextjs/cloudflare'
 import { getBookingById } from '@/lib/db'
 import { createWalletLink,walletConfigured } from '@/lib/google-wallet'
 import { hasStarted } from '@/lib/tickets'
 import { rateLimit,sameOrigin,ticketJson } from '@/lib/ticket-http'
-export const runtime='edge'
 export async function POST(request:Request,{params}:{params:Promise<{id:string}>}) {
   if(!sameOrigin(request)) return ticketJson({error:'Ungültige Anfrage.'},403)
   try {
-    const {env}=getRequestContext()
+    const {env}=getCloudflareContext()
     if(!walletConfigured(env)) return ticketJson({error:'Google Wallet ist noch nicht verfügbar. Dein Online-Ticket bleibt gültig.'},503)
     const booking=await getBookingById(env.DB,(await params).id)
     if(!booking?.play || booking.status!=='confirmed' || hasStarted(booking.play)) return ticketJson({error:'Für dieses Ticket kann kein Wallet-Pass erstellt werden.'},409)

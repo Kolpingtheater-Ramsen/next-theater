@@ -1,4 +1,3 @@
-export const runtime = 'edge'
 import Link from 'next/link'
 import Image from '@/components/ProgressiveImage'
 import { notFound } from 'next/navigation'

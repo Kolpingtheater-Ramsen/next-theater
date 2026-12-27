@@ -1,4 +1,3 @@
-import type { D1Database } from '@/types/env'
 import type { Play, Booking, BookingWithSeats, PlayWithAvailability } from '@/types/database'
 import { admittedSeats, hasStarted } from './tickets'
 

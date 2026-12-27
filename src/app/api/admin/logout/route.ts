@@ -1,8 +1,6 @@
 import { revokeAdminToken } from '@/lib/admin-auth'
 import { sameOrigin, ticketJson } from '@/lib/ticket-http'
 
-export const runtime = 'edge'
-
 export async function POST(request: Request) {
   if (!sameOrigin(request)) return ticketJson({ success: false }, 403)
   try {

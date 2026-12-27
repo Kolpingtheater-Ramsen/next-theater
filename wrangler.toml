@@ -1,7 +1,20 @@
 name = "next-theater"
-compatibility_date = "2024-09-23"
-compatibility_flags = ["nodejs_compat"]
-pages_build_output_dir = ".vercel/output/static"
+main = ".open-next/worker.js"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
+workers_dev = false
+preview_urls = false
+keep_vars = true
+# The zone owns kolpingtheater-ramsen.de/* -> next-theater. Keep it independent
+# of code releases so routine deployments need no route or DNS permissions.
+
+[assets]
+directory = ".open-next/assets"
+binding = "ASSETS"
+
+[[services]]
+binding = "WORKER_SELF_REFERENCE"
+service = "next-theater"
 
 # D1 Database Configuration
 [[d1_databases]]
@@ -10,13 +23,15 @@ database_name = "theater-bookings"
 database_id = "034c0741-9715-41d0-8808-ed1925bc0266"
 
 # Environment Variables
-# For production, set via: wrangler pages secret put <VARIABLE_NAME>
+# For production, set via: wrangler secret put <VARIABLE_NAME>
 # For local dev, create a .dev.vars file (see .dev.vars.example)
 #
-# Required secrets:
+# Runtime secrets (see docs/ticket-rollout.md):
 # - ADMIN_PASSWORD_HASH: SHA-256 hash of admin password
 # - RESEND_API_KEY: Resend API key for sending emails
 # - FROM_EMAIL: Verified sender email (e.g., noreply@yourdomain.com)
 # - THEATER_NAME: Name displayed in emails
 # - REPLY_TO_EMAIL: Reply-to email address (can be Gmail)
 # - DISCORD_WEBHOOK_URL: Discord webhook URL for seat update notifications
+# - GOOGLE_WALLET_ENABLED, GOOGLE_WALLET_ISSUER_ID
+# - GOOGLE_WALLET_CLIENT_EMAIL, GOOGLE_WALLET_PRIVATE_KEY

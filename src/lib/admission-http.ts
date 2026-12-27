@@ -1,4 +1,4 @@
-import { getRequestContext } from '@cloudflare/next-on-pages'
+import { getCloudflareContext } from '@opennextjs/cloudflare'
 import { requireAdminAuth } from './admin-auth'
 import { changeAdmission, getBookingById } from './db'
 import { syncWalletPass } from './google-wallet'
@@ -8,7 +8,7 @@ import { admittedSeats } from './tickets'
 export async function handleAdmission(request: Request, entering: boolean) {
   try {
     if (!(await requireAdminAuth(request))) return ticketJson({ error: 'Bitte melde dich an.' }, 401)
-    const { env, ctx } = getRequestContext()
+    const { env, ctx } = getCloudflareContext()
     const { bookingId, seats, version } = await readBody(request)
     if (typeof bookingId !== 'string') return ticketJson({ error: 'Ticket fehlt.' }, 400)
     const booking = await getBookingById(env.DB, bookingId)

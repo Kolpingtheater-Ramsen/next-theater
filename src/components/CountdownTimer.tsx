@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useClock } from '@/lib/use-clock'
 
 interface CountdownTimerProps {
   targetDate: string // ISO date string
@@ -13,39 +13,17 @@ export default function CountdownTimer({
   title,
   containerClassName,
 }: CountdownTimerProps) {
-  const [timeLeft, setTimeLeft] = useState<{
-    days: number
-    hours: number
-    minutes: number
-    seconds: number
-  } | null>(null)
-  const [isExpired, setIsExpired] = useState(false)
+  const target = new Date(targetDate).getTime()
+  const now = useClock(1000, target)
+  if (now === null || !Number.isFinite(target) || now >= target) return null
 
-  useEffect(() => {
-    const calculateTimeLeft = () => {
-      const target = new Date(targetDate).getTime()
-      const now = new Date().getTime()
-      const diff = target - now
-
-      if (diff <= 0) {
-        setIsExpired(true)
-        return null
-      }
-
-      return {
-        days: Math.floor(diff / (1000 * 60 * 60 * 24)),
-        hours: Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60)),
-        minutes: Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60)),
-        seconds: Math.floor((diff % (1000 * 60)) / 1000),
-      }
-    }
-
-    setTimeLeft(calculateTimeLeft())
-    const timer = setInterval(() => setTimeLeft(calculateTimeLeft()), 1000)
-    return () => clearInterval(timer)
-  }, [targetDate])
-
-  if (isExpired || timeLeft === null) return null
+  const diff = target - now
+  const timeLeft = {
+    days: Math.floor(diff / 86_400_000),
+    hours: Math.floor((diff % 86_400_000) / 3_600_000),
+    minutes: Math.floor((diff % 3_600_000) / 60_000),
+    seconds: Math.floor((diff % 60_000) / 1000),
+  }
 
   return (
     <div className={containerClassName || 'relative mx-auto max-w-3xl px-4'}>

@@ -1,12 +1,11 @@
-import { getRequestContext } from '@cloudflare/next-on-pages'
+import { getCloudflareContext } from '@opennextjs/cloudflare'
 import { getBookingById } from '@/lib/db'
 import { emailConfig,sendBookingConfirmation } from '@/lib/email'
 import { rateLimit,sameOrigin,ticketJson } from '@/lib/ticket-http'
-export const runtime='edge'
 export async function POST(request:Request,{params}:{params:Promise<{id:string}>}) {
   if(!sameOrigin(request)) return ticketJson({error:'Ungültige Anfrage.'},403)
   try {
-    const {env}=getRequestContext()
+    const {env}=getCloudflareContext()
     const booking=await getBookingById(env.DB,(await params).id)
     if(!booking?.play || booking.status!=='confirmed') return ticketJson({error:'Aktives Ticket nicht gefunden.'},404)
     if(!(await rateLimit(env.DB,`email:${booking.id}`,3,3600))) return ticketJson({error:'Die E-Mail wurde bereits mehrfach angefordert. Bitte prüfe auch deinen Spam-Ordner.'},429)

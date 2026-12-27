@@ -45,17 +45,14 @@ export function Lightbox({
   const [isVisible, setIsVisible] = useState(!!morphName)
   const [isClosing, setIsClosing] = useState(false)
   const [slideDirection, setSlideDirection] = useState<SlideDirection>(null)
-  const [mounted, setMounted] = useState(
-    () => typeof document !== 'undefined'
-  )
   const decodedAlt = decodeHtmlEntities(alt)
   const decodedCaption = caption ? decodeHtmlEntities(caption) : undefined
 
   useEffect(() => {
-    if (!mounted) setMounted(true)
-    if (!isVisible) requestAnimationFrame(() => setIsVisible(true))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+    if (isVisible) return
+    const frame = requestAnimationFrame(() => setIsVisible(true))
+    return () => cancelAnimationFrame(frame)
+  }, [isVisible])
 
   const handleClose = useCallback(() => {
     // When a view-transition morph is driving the close, skip the internal
@@ -105,7 +102,7 @@ export function Lightbox({
         ? 'animate-slide-in-left'
         : 'animate-scale-fade-in'
 
-  if (!mounted) return null
+  if (typeof document === 'undefined') return null
 
   const showCounter = typeof index === 'number' && typeof total === 'number'
 

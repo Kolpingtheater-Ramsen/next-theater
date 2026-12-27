@@ -28,7 +28,7 @@ export default function PerformancesPage() {
     setFailure('')
     try {
       const response = await fetch('/api/admin/plays', { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      if (response.status === 401) { window.location.assign('/admin'); return }
+      if (response.status === 401) { window.location.replace('/admin'); return }
       const data = await response.json() as { success?: boolean; error?: string }
       if (!data.success) { setFailure(data.error || 'Das hat nicht geklappt.'); return }
       setForm(null)

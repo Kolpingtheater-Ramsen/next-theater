@@ -15,7 +15,6 @@ import {
   type ReleaseSearchParams,
 } from '@/lib/winter-release-server'
 
-export const runtime = 'edge'
 export const dynamic = 'force-dynamic'
 
 type HomeProps = { searchParams?: ReleaseSearchParams }

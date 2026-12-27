@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server'
-import type { D1Database } from '@/types/env'
 import type { BookingWithSeats } from '@/types/database'
 
 // Keep internal request keys and provider state out of all ticket responses.

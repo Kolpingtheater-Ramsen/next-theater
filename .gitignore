@@ -17,6 +17,7 @@
 
 # next.js
 /.next/
+/.open-next/
 /out/
 
 # production
@@ -42,6 +43,7 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# Exclude full-size gallery images from deployment (too large for Cloudflare Pages)
+# Exclude full-size gallery images from deployment (too large for Workers Assets)
 /public/img/gallery_full/
-.dev.vars
+.dev.vars*
+!.dev.vars.example

@@ -1,5 +1,4 @@
-import { getRequestContext } from '@cloudflare/next-on-pages'
-import type { D1Database } from '@/types/env'
+import { getCloudflareContext } from '@opennextjs/cloudflare'
 import { digest, sameOrigin } from './ticket-http'
 
 export async function verifyAdminPassword(password: string, expectedHash?: string) {
@@ -30,7 +29,7 @@ export function extractAdminToken(request: Request): string | null {
 
 export async function hasAdminSession(token: string | null | undefined) {
   if (!token || !/^[a-f0-9-]{72}$/.test(token)) return false
-  const { env } = getRequestContext()
+  const { env } = getCloudflareContext()
   const session = await env.DB.prepare('SELECT expires_at FROM admin_sessions WHERE token_hash = ?')
     .bind(await digest(token)).first<{ expires_at: number }>()
   return !!session && session.expires_at > Date.now()
@@ -42,5 +41,5 @@ export async function requireAdminAuth(request: Request) {
 
 export async function revokeAdminToken(request: Request) {
   const token = extractAdminToken(request)
-  if (token) await getRequestContext().env.DB.prepare('DELETE FROM admin_sessions WHERE token_hash = ?').bind(await digest(token)).run()
+  if (token) await getCloudflareContext().env.DB.prepare('DELETE FROM admin_sessions WHERE token_hash = ?').bind(await digest(token)).run()
 }

@@ -1,8 +1,6 @@
-import { getRequestContext } from '@cloudflare/next-on-pages'
+import { getCloudflareContext } from '@opennextjs/cloudflare'
 import { verifyAdminPassword, createAdminSession } from '@/lib/admin-auth'
 import { readBody, sameOrigin, rateLimit, ticketJson } from '@/lib/ticket-http'
-
-export const runtime = 'edge'
 
 export async function POST(request: Request) {
   try {
@@ -12,7 +10,7 @@ export async function POST(request: Request) {
       return ticketJson({ success: false, error: 'Bitte das Passwort eingeben.' }, 400)
     }
 
-    const { env } = getRequestContext()
+    const { env } = getCloudflareContext()
     if (!env.ADMIN_PASSWORD_HASH) return ticketJson({ success: false, error: 'Admin-Zugang nicht eingerichtet.' }, 503)
     if (!(await rateLimit(env.DB, `login:${request.headers.get('cf-connecting-ip') || 'local'}`, 10, 900))) {
       return ticketJson({ success: false, error: 'Zu viele Versuche. Bitte in 15 Minuten erneut versuchen.' }, 429)

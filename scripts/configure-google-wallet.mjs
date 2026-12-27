@@ -63,8 +63,8 @@ try {
     })
     wrangler(['deploy', '--config', 'wrangler.wallet.toml'])
     wrangler(['secret', 'bulk', '--config', 'wrangler.wallet.toml'], secrets)
-    wrangler(['pages', 'secret', 'bulk', '--project-name', 'next-theater'], secrets)
-    console.log('Wallet credentials configured on Pages and the retry worker. Wallet remains disabled pending publishing access and the Android acceptance test. Redeploy Pages after configuration.')
+    wrangler(['secret', 'bulk', '--config', 'wrangler.toml'], secrets)
+    console.log('Wallet credentials configured on the web and retry workers. Wallet remains disabled pending publishing access and the Android acceptance test.')
   } else console.log('Check only: no Cloudflare configuration changed. Add --configure to install the existing credentials.')
 } catch (error) {
   // Do not dump provider responses or credential objects.
