@@ -42,6 +42,7 @@ export interface BookedSeat {
 
 export interface BookingWithSeats extends Booking {
   seats: number[]
+  checked_in_seats?: number[]
   play?: Play
 }
 

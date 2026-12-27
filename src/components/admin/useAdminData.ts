@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import type { BookingWithSeats, Play } from '@/types/database'
 
 export type AdminPlay = Play & { booking_count: number }
-type Result = { ok: true } | { ok: false; error: string }
+type Result = { ok: true; booking: BookingWithSeats } | { ok: false; error: string }
 
 // One snapshot of performances and bookings (including cancelled ones) for all admin pages.
 export function useAdminData(refreshMs = 0) {
@@ -53,10 +53,12 @@ export function useAdminData(refreshMs = 0) {
     }
   }, [reload, refreshMs])
 
-  const setCheckedIn = useCallback(async (bookingId: string, checkedIn: boolean): Promise<Result> => {
+  const setCheckedIn = useCallback(async (booking: BookingWithSeats, checkedIn: boolean, selection: number[]): Promise<Result> => {
+    const bookingId = booking.id
     try {
       const response = await fetch(`/api/admin/${checkedIn ? 'checkin' : 'checkout'}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bookingId }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bookingId, seats: selection, version: booking.version ?? 0 }),
       })
       if (response.status === 401) { router.replace('/admin'); return { ok: false, error: 'Bitte melde dich erneut an.' } }
       const data = await response.json() as { success?: boolean; booking?: BookingWithSeats; error?: string }
@@ -66,9 +68,9 @@ export function useAdminData(refreshMs = 0) {
       }
       // Polls already under way may predate this change.
       shown.current = issued.current
-      const { status, checked_in_at, version } = data.booking
-      setBookings(current => current.map(booking => booking.id === bookingId ? { ...booking, status, checked_in_at, version } : booking))
-      return { ok: true }
+      const { status, checked_in_at, version, seats, checked_in_seats } = data.booking
+      setBookings(current => current.map(item => item.id === bookingId ? { ...item, status, checked_in_at, version, seats, checked_in_seats } : item))
+      return { ok: true, booking: data.booking }
     } catch {
       return { ok: false, error: 'Keine Verbindung. Bitte erneut versuchen.' }
     }

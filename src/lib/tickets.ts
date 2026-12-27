@@ -1,10 +1,16 @@
-import type { Play } from '@/types/database'
+import type { BookingWithSeats, Play } from '@/types/database'
 
 export const MAX_SEATS = 5
 export const SEATS_PER_ROW = 10
 export const BLOCKED_SEATS = [0, 9]
 export const DEFAULT_VENUE = 'Klosterhof 7, 67305 Ramsen'
 export const DEFAULT_TIMEZONE = 'Europe/Berlin'
+
+// Tickets admitted before per-seat tracking only have the booking status.
+export function admittedSeats(booking: Pick<BookingWithSeats, 'status' | 'seats' | 'checked_in_seats'>) {
+  if (booking.status === 'cancelled') return []
+  return booking.status === 'checked_in' ? booking.seats : booking.checked_in_seats ?? []
+}
 
 export function seatLabel(seat: number) {
   return `${String.fromCharCode(65 + Math.floor(seat / SEATS_PER_ROW))}${seat % SEATS_PER_ROW + 1}`

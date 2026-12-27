@@ -7,7 +7,7 @@ import PerformancePicker from '@/components/admin/PerformancePicker'
 import SeatMap from '@/components/admin/SeatMap'
 import { useAdminData } from '@/components/admin/useAdminData'
 import { byName, databaseTime, guestCounts, initials, matchesGuest, performanceColor, seatList } from '@/lib/admin-guests'
-import { hasStarted } from '@/lib/tickets'
+import { admittedSeats, hasStarted } from '@/lib/tickets'
 
 type Confirm = 'cancel' | 'delete' | null
 
@@ -16,6 +16,11 @@ const statusPill = {
   checked_in: { label: 'Da', tone: 'ok' },
   cancelled: { label: 'Storniert', tone: 'bad' },
 } as const
+
+function bookingStatus(booking: BookingWithSeats) {
+  const count = admittedSeats(booking).length
+  return count && booking.status === 'confirmed' ? `${count}/${booking.seats.length} da` : statusPill[booking.status].label
+}
 
 export default function BookingsPage() {
   const { plays, bookings, updatedAt, error, loading, reload } = useAdminData(60_000)
@@ -140,7 +145,7 @@ export default function BookingsPage() {
                   <span className='admin-booking-who'><strong>{booking.name}</strong><small>{booking.email}</small></span>
                   <span className='admin-booking-what'><b>{seatList(booking.seats) || '—'}</b><small>{booking.play?.display_date}</small></span>
                   <span className='admin-booking-state'>
-                    <span className='admin-pill' data-tone={statusPill[booking.status].tone}>{statusPill[booking.status].label}</span>
+                    <span className='admin-pill' data-tone={statusPill[booking.status].tone}>{bookingStatus(booking)}</span>
                     {booking.email_status === 'failed' && <span className='admin-pill' data-tone='bad'>Mail fehlt</span>}
                   </span>
                 </button>
@@ -158,7 +163,7 @@ export default function BookingsPage() {
               <div><dt>E-Mail</dt><dd><a href={`mailto:${open.email}`}>{open.email}</a></dd></div>
               <div><dt>Vorstellung</dt><dd>{open.play?.display_date}</dd></div>
               <div><dt>Plätze</dt><dd>{seatList(open.seats) || 'wieder freigegeben'}</dd></div>
-              <div><dt>Status</dt><dd>{statusPill[open.status].label}</dd></div>
+              <div><dt>Status</dt><dd>{bookingStatus(open)}</dd></div>
               {open.email_status === 'failed' && <div><dt>Ticketmail</dt><dd>Versand fehlgeschlagen</dd></div>}
               <div><dt>Gebucht am</dt><dd>{databaseTime(open.created_at).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })}</dd></div>
             </dl>
@@ -171,7 +176,7 @@ export default function BookingsPage() {
                 {open.status === 'confirmed' && (
                   <button type='button' className='admin-button' disabled={busy} onClick={() => void sendMail(open)}>Ticketmail erneut senden</button>
                 )}
-                {open.status === 'confirmed' && !started && (
+                {open.status === 'confirmed' && !open.checked_in_at && !started && (
                   <button type='button' className='admin-button admin-button-danger' onClick={() => setConfirm('cancel')}>Stornieren</button>
                 )}
                 {open.status === 'cancelled' && (
@@ -179,7 +184,7 @@ export default function BookingsPage() {
                 )}
               </div>
             )}
-            {open.status === 'checked_in' && <p className='admin-muted'>Zum Stornieren zuerst im Einlass zurücknehmen.</p>}
+            {admittedSeats(open).length > 0 && <p className='admin-muted'>Zum Stornieren zuerst im Einlass zurücknehmen.</p>}
 
             {confirm && (
               <div className='admin-confirm'>

@@ -6,7 +6,10 @@ Die Verwaltung beginnt unter `/admin`. Die vier Seiten sind Einlass, Buchungen, 
 
 - Die gerade passende Vorstellung ist vorausgewählt: bis 75 Minuten nach Beginn die laufende, danach die nächste. Von Hand lässt sich jede wählen, auch eine bereits begonnene.
 - Die Suche findet Namen, E-Mail-Adressen und Sitzplätze (z. B. `C4`) über alle Vorstellungen. Umlaute und ihre Schreibweise mit „ae“, „oe“, „ue“ sind gleichwertig. Treffer in anderen Vorstellungen stehen getrennt darunter und lassen sich nicht aus Versehen einlassen.
-- „Einlassen“ gilt sofort und lässt sich zurücknehmen. Unter „Da“ stehen die zuletzt Eingelassenen oben. Die Liste aktualisiert sich alle zehn Sekunden.
+- Bei Gruppen lässt „Alle“ die ganze Gruppe ein. Für einen Teileinlass auf „Teilweise“ oder auf den Namen tippen. Beim Scannen öffnet sich die gleiche Ansicht mit Sitzplan.
+- Für drei von fünf Gästen erst „3“ wählen und dann „3 einlassen“. Die Anzahl wählt die ersten offenen Plätze in Sitzreihenfolge aus. Über die Platznummern lässt sich die Auswahl ändern. Orange steht für die aktuelle Auswahl, Grün für bereits eingelassene Gäste.
+- Das Ticket bleibt für die übrigen Gäste verwendbar. Teilweise eingelassene Gruppen erscheinen unter „Offen“ und „Da“. „Einlass korrigieren“ nimmt die ausgewählten Eintritte zurück. Erst wenn alle Eintritte zurückgenommen sind, kann die Buchung vor Vorstellungsbeginn wieder geändert oder storniert werden.
+- Die Liste aktualisiert sich alle zehn Sekunden. Unter „Da“ stehen die zuletzt Eingelassenen oben.
 - Die Kamera startet erst nach Klick auf „QR scannen“. Ein eingefügter Ticketlink oder `KTR1:`-Code im Suchfeld öffnet ebenfalls das Ticket. Ein Scan checkt nie selbst ein; bei falscher Vorstellung ist ein zweiter, ausdrücklich benannter Klick nötig.
 - E-Mail-Adressen werden am Einlass nicht angezeigt.
 
@@ -28,5 +31,7 @@ Die Verwaltung beginnt unter `/admin`. Die vier Seiten sind Einlass, Buchungen, 
 Das Passwort gehört weder in den Quelltext noch in diese Dokumentation. Der SHA-256-Prüfwert liegt als verschlüsseltes Pages-Secret `ADMIN_PASSWORD_HASH` vor. Nach einer Änderung des Secrets muss Pages neu bereitgestellt werden. Anschließend die bestehenden Einträge in `admin_sessions` löschen, damit auch ältere Anmeldungen ungültig werden. Die neue Anmeldung, die Ablehnung des vorherigen Passworts und die Abmeldung auf der Produktionsdomain prüfen.
 
 ## Prüfung
+
+Vor dem Einsatz des Teileinlasses die Migration `0009_seat_admission.sql` einmal anwenden. Bereits vollständig eingelassene Buchungen behalten ihren bisherigen Einlasszeitpunkt. Für neue Eintritte speichert jeder Platz seine eigene Zeit.
 
 `tests/admin-ticket-code.test.mjs` prüft gültige und ungültige Scan- und Texteingaben. `tests/ticket-flow.integration.mjs` läuft ausschließlich gegen eine lokale Testdatenbank und prüft auch, dass der CSV-Export eingecheckte Buchungen bei gesetztem Filter ausschließt. Browserprüfungen umfassen die vier Verwaltungsseiten, Anmeldung, mobile Ansichten, Suche, Einlass und Rücknahme. `tests/admin-guests.test.mjs` prüft Suche, Vorstellungswahl, Statistikzählung und das Löschen stornierter Buchungen. Physisches Scannen mit einer Kamera muss getrennt von manueller Codeeingabe geprüft werden.

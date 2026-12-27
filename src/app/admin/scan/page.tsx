@@ -6,6 +6,8 @@ import AdminSheet from '@/components/admin/AdminSheet'
 import PerformancePicker from '@/components/admin/PerformancePicker'
 import SeatMap from '@/components/admin/SeatMap'
 import TicketScanner from '@/components/admin/TicketScanner'
+import AdmissionTicket from '@/components/admin/AdmissionTicket'
+import { admittedSeats } from '@/lib/tickets'
 import { useAdminData } from '@/components/admin/useAdminData'
 import { extractAdminTicketCode } from '@/lib/admin-ticket-code'
 import { byName, currentPerformance, databaseTime, guestCounts, initials, matchesGuest, performanceColor, seatList } from '@/lib/admin-guests'
@@ -16,7 +18,7 @@ type Sheet =
   | { kind: 'loading' }
   | { kind: 'guest'; id: string; scanned: boolean; found?: BookingWithSeats }
   | { kind: 'problem'; message: string; scanned: boolean }
-type Toast = { message: string; undoId?: string; error?: boolean }
+type Toast = { message: string; undo?: { booking: BookingWithSeats; seats: number[] }; error?: boolean }
 
 const clock = (value: string | null) => value
   ? databaseTime(value).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
@@ -55,27 +57,27 @@ export default function AdmissionPage() {
   const list = searching
     ? matches.filter(booking => booking.play_id === playId)
     : guests.filter(booking => booking.status !== 'cancelled' &&
-        (filter === 'all' || (filter === 'in') === (booking.status === 'checked_in')))
+        (filter === 'all' || (filter === 'in' ? admittedSeats(booking).length > 0 : booking.status === 'confirmed')))
       // The newest arrivals first replaces a separate history page.
       .sort(filter === 'in' ? (a, b) => (b.checked_in_at || '').localeCompare(a.checked_in_at || '') : byName)
 
-  async function admit(booking: BookingWithSeats, checkedIn: boolean, fromSheet = false) {
+  async function admit(booking: BookingWithSeats, checkedIn: boolean, seats: number[], fromSheet = false) {
     if (busy) return
     setBusy(booking.id)
     setActionError('')
-    const result = await setCheckedIn(booking.id, checkedIn)
+    const result = await setCheckedIn(booking, checkedIn, seats)
     setBusy(null)
     if (!result.ok) {
       if (fromSheet) setActionError(result.error)
       else setToast({ message: result.error, error: true })
       return
     }
-    setSheet(current => current?.kind === 'guest' && current.found
-      ? { ...current, found: { ...current.found, status: checkedIn ? 'checked_in' : 'confirmed', checked_in_at: checkedIn ? new Date().toISOString() : null } }
+    setSheet(current => current?.kind === 'guest' && current.id === booking.id && current.found
+      ? { ...current, found: result.booking }
       : current)
     if (!fromSheet) {
       setToast(checkedIn
-        ? { message: `${booking.name} ist drin`, undoId: booking.id }
+        ? { message: `${booking.name} ist drin`, undo: { booking: result.booking, seats } }
         : { message: `${booking.name}: Einlass zurückgenommen` })
       if (checkedIn && searching) setQuery('')
     }
@@ -103,36 +105,46 @@ export default function AdmissionPage() {
   }, [lookUp])
 
   const openGuest = (id: string) => { setActionError(''); setSheet({ kind: 'guest', id, scanned: false }) }
-  // A scanned ticket is newer than the polled list; list entries are read from the list.
-  const sheetGuest = sheet?.kind === 'guest' ? sheet.found || bookings.find(booking => booking.id === sheet.id) : undefined
+  const undo = toast?.undo
+  const listedGuest = sheet?.kind === 'guest' ? bookings.find(booking => booking.id === sheet.id) : undefined
+  const scannedGuest = sheet?.kind === 'guest' ? sheet.found : undefined
+  // A change of seats after scanning can also arrive with the next list refresh.
+  const sheetGuest = scannedGuest && (scannedGuest.version ?? 0) >= (listedGuest?.version ?? 0) ? scannedGuest : listedGuest
 
-  const row = (booking: BookingWithSeats) => (
-    <li key={booking.id} className='admin-guest' data-state={booking.status}
-      style={{ '--c': performanceColor(plays, booking.play_id) } as React.CSSProperties}>
-      <i className='admin-avatar' aria-hidden='true'>{initials(booking.name)}</i>
-      <button type='button' className='admin-guest-main' onClick={() => openGuest(booking.id)}>
-        <strong>{booking.name}</strong>
-        <span><b>{seatList(booking.seats) || 'keine Plätze'}</b>{booking.seats.length > 0 && ` · ${booking.seats.length} ${booking.seats.length === 1 ? 'Person' : 'Personen'}`}</span>
-      </button>
-      {booking.status === 'confirmed' && (
-        <button type='button' className='admin-button admin-button-go' disabled={busy !== null}
-          aria-label={`${booking.name} einlassen`} onClick={() => void admit(booking, true)}>
-          {busy === booking.id ? '…' : 'Einlassen'}
+  const row = (booking: BookingWithSeats) => {
+    const inside = admittedSeats(booking)
+    const waiting = booking.seats.filter(seat => !inside.includes(seat))
+    return (
+      <li key={booking.id} className='admin-guest' data-state={booking.status}
+        style={{ '--c': performanceColor(plays, booking.play_id) } as React.CSSProperties}>
+        <i className='admin-avatar' aria-hidden='true'>{initials(booking.name)}</i>
+        <button type='button' className='admin-guest-main' onClick={() => openGuest(booking.id)}>
+          <strong>{booking.name}</strong>
+          <span><b>{seatList(booking.seats) || 'keine Plätze'}</b>{inside.length > 0 ? ` · ${inside.length}/${booking.seats.length} da` : booking.seats.length > 0 && ` · ${booking.seats.length} ${booking.seats.length === 1 ? 'Person' : 'Personen'}`}</span>
         </button>
-      )}
-      {booking.status === 'checked_in' && (
-        <div className='admin-guest-done'>
-          <span className='admin-pill' data-tone='ok'>✓ {clock(booking.checked_in_at) || 'da'}</span>
-          <button type='button' className='admin-link' disabled={busy !== null}
-            aria-label={`Einlass von ${booking.name} zurücknehmen`} onClick={() => void admit(booking, false)}>Zurück</button>
-        </div>
-      )}
-      {booking.status === 'cancelled' && <span className='admin-pill' data-tone='bad'>Storniert</span>}
-    </li>
-  )
+        {booking.status === 'confirmed' && (
+          <div className='admin-guest-done'>
+            <button type='button' className='admin-button admin-button-go' disabled={busy !== null || !waiting.length}
+              aria-label={`${booking.name}, ${waiting.length} einlassen`} onClick={() => void admit(booking, true, waiting)}>
+              {busy === booking.id ? '…' : inside.length ? `Rest (${waiting.length})` : waiting.length > 1 ? `Alle ${waiting.length}` : 'Einlassen'}
+            </button>
+            {booking.seats.length > 1 && <button type='button' className='admin-link' onClick={() => openGuest(booking.id)}>Teilweise</button>}
+          </div>
+        )}
+        {booking.status === 'checked_in' && (
+          <div className='admin-guest-done'>
+            <span className='admin-pill' data-tone='ok'>✓ {clock(booking.checked_in_at) || 'da'}</span>
+            <button type='button' className='admin-link' disabled={busy !== null}
+              aria-label={`Einlass von ${booking.name} zurücknehmen`} onClick={() => void admit(booking, false, inside)}>Zurück</button>
+          </div>
+        )}
+        {booking.status === 'cancelled' && <span className='admin-pill' data-tone='bad'>Storniert</span>}
+      </li>
+    )
+  }
 
   return (
-    <div className='admin-page admin-page-narrow'>
+    <div className='admin-page admin-page-narrow admin-admission'>
       <header className='admin-heading'>
         <h1>Einlass</h1>
         <button type='button' className='admin-button admin-button-primary' onClick={() => { setActionError(''); setSheet({ kind: 'camera' }) }}>
@@ -150,7 +162,7 @@ export default function AdmissionPage() {
       {play && (
         <section className='admin-progress' aria-label='Stand beim Einlass'>
           <p><strong>{counts.arrivedSeats}</strong> von {counts.seats} Gästen da</p>
-          <small>{counts.bookings - counts.arrivedBookings} Buchungen offen</small>
+          <small>{counts.openBookings} Buchungen offen</small>
           <div className='admin-meter' aria-hidden='true'><i style={{ width: `${counts.seats ? counts.arrivedSeats / counts.seats * 100 : 0}%` }} /></div>
         </section>
       )}
@@ -164,7 +176,7 @@ export default function AdmissionPage() {
         {!searching && (
           <div className='admin-toolbar'>
             <div className='admin-segments' role='group' aria-label='Liste filtern'>
-              {([['open', 'Offen', counts.bookings - counts.arrivedBookings], ['in', 'Da', counts.arrivedBookings], ['all', 'Alle', counts.bookings]] as const).map(([value, label, count]) => (
+              {([['open', 'Offen', counts.openBookings], ['in', 'Da', counts.arrivedBookings], ['all', 'Alle', counts.bookings]] as const).map(([value, label, count]) => (
                 <button key={value} type='button' aria-pressed={view === 'list' && filter === value}
                   onClick={() => { setFilter(value); setView('list') }}>{label} <span>{count}</span></button>
               ))}
@@ -204,11 +216,15 @@ export default function AdmissionPage() {
 
       {toast && (
         <div className='admin-toast' role='status' data-tone={toast.error ? 'bad' : 'ok'}>
-          <span>{toast.message}</span>
-          {toast.undoId && <button type='button' onClick={() => {
-            const booking = bookings.find(item => item.id === toast.undoId)
-            if (booking) void admit(booking, false)
-          }}>Rückgängig</button>}
+          <div>
+            <span>{toast.message}</span>
+            {undo && (
+              <button type='button' className='admin-toast-plan' onClick={() => { openGuest(undo.booking.id); setToast(null) }}>
+                {seatList(undo.seats)} · Saalplan
+              </button>
+            )}
+          </div>
+          {undo && <button type='button' onClick={() => void admit(undo.booking, false, undo.seats)}>Rückgängig</button>}
         </div>
       )}
 
@@ -217,34 +233,12 @@ export default function AdmissionPage() {
           {sheet.kind === 'camera' && <TicketScanner onRead={readCode} />}
           {sheet.kind === 'loading' && <p className='admin-empty'>Prüfe Ticket …</p>}
           {sheet.kind === 'problem' && <div className='admin-verdict' data-tone='bad'><strong>Nicht gültig</strong><span>{sheet.message}</span></div>}
-          {sheet.kind === 'guest' && sheetGuest && (() => {
-            const wrongShow = sheetGuest.play_id !== playId
-            const verdict = sheetGuest.status === 'cancelled' ? { tone: 'bad', title: 'Storniert', text: 'Dieses Ticket ist nicht gültig.' }
-              : sheetGuest.status === 'checked_in' ? { tone: 'warn', title: 'Schon drin', text: `Eingelassen um ${clock(sheetGuest.checked_in_at)} Uhr.` }
-              : wrongShow ? { tone: 'warn', title: 'Andere Vorstellung', text: `Gebucht für ${sheetGuest.play?.display_date}.` }
-              : { tone: 'ok', title: 'Gültig', text: 'Noch nicht eingelassen.' }
-            return (
-              <>
-                <div className='admin-verdict' data-tone={verdict.tone} role='status'><strong>{verdict.title}</strong><span>{verdict.text}</span></div>
-                <p className='admin-sheet-name'>{sheetGuest.name}</p>
-                <p className='admin-sheet-seats'>{seatList(sheetGuest.seats) || '—'}</p>
-                <p className='admin-muted'>{sheetGuest.seats.length} {sheetGuest.seats.length === 1 ? 'Person' : 'Personen'} · {sheetGuest.play?.display_date}</p>
-                {actionError && <p role='alert' className='admin-error'>{actionError}</p>}
-                <div className='admin-sheet-actions'>
-                  {sheetGuest.status === 'confirmed' && (
-                    <button type='button' className={`admin-button ${wrongShow ? '' : 'admin-button-go'}`} disabled={busy !== null}
-                      onClick={() => void admit(sheetGuest, true, true)}>
-                      {busy ? 'Speichert …' : wrongShow ? 'Trotzdem einlassen' : 'Einlassen'}
-                    </button>
-                  )}
-                  {sheetGuest.status === 'checked_in' && (
-                    <button type='button' className='admin-button' disabled={busy !== null}
-                      onClick={() => void admit(sheetGuest, false, true)}>Einlass zurücknehmen</button>
-                  )}
-                </div>
-              </>
-            )
-          })()}
+          {sheet.kind === 'guest' && sheetGuest && (
+            <AdmissionTicket key={sheetGuest.id} booking={sheetGuest}
+              capacity={sheetGuest.play?.total_seats ?? plays.find(item => item.id === sheetGuest.play_id)?.total_seats}
+              wrongShow={sheetGuest.play_id !== playId} busy={busy !== null} error={actionError}
+              onSave={(entering, seats) => void admit(sheetGuest, entering, seats, true)} />
+          )}
           {sheet.kind !== 'camera' && sheet.kind !== 'loading' && sheet.scanned && (
             <button type='button' className='admin-button admin-button-primary admin-button-block'
               onClick={() => { setActionError(''); setSheet({ kind: 'camera' }) }}>Nächstes Ticket scannen</button>

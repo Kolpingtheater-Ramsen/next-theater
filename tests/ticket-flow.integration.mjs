@@ -14,8 +14,9 @@ test('ticket lifecycle on local D1', { skip: !base }, async t => {
   }
   const performances = await api('/api/plays')
   const plays = performances.data.plays.filter(p => p.id.startsWith('romeo-julia-2026'))
-  assert.equal(plays.length, 4)
-  assert.deepEqual(plays.map(p => `${p.date} ${p.time}`), ['2026-12-27 17:00', '2026-12-27 19:30', '2026-12-28 17:00', '2026-12-28 19:30'])
+  const upcoming = ['2026-12-27 17:00', '2026-12-27 19:30', '2026-12-28 17:00', '2026-12-28 19:30']
+    .filter(date => Date.parse(date.replace(' ', 'T') + ':00+01:00') > Date.now())
+  assert.deepEqual(plays.map(p => `${p.date} ${p.time}`), upcoming)
   assert.ok(plays.every(p => p.total_seats === 78 && p.duration_minutes === 50))
   const adminLogin = await api('/api/admin/login', 'POST', { password: process.env.TICKET_TEST_ADMIN_PASSWORD || 'local-ticket-test-only' })
   assert.equal(adminLogin.status, 200)
@@ -25,7 +26,7 @@ test('ticket lifecycle on local D1', { skip: !base }, async t => {
   const play = fixture.data.id
   const payload = booking(play, [20, 21], `lifecycle-${run}@example.invalid`)
   let current, cookie
-  await t.test('Romeo & Julia reservations follow the public opening and use the shared seat inventory', async () => {
+  await t.test('Romeo & Julia reservations follow the public opening and use the shared seat inventory', { skip: !plays.length }, async () => {
     const beforeOpening = Date.now() < Date.parse('2026-12-01T00:00:00+01:00')
     const early = booking(plays[0].id, [79])
     const anonymous = await api('/api/bookings', 'POST', early)
@@ -135,6 +136,33 @@ test('ticket lifecycle on local D1', { skip: !base }, async t => {
     assert.equal((await api(`/api/bookings/${current.id}`, 'DELETE', { version: current.version })).status, 409)
     assert.equal((await api('/api/admin/checkout', 'POST', { bookingId: current.id }, { Cookie: cookie })).status, 200)
     current = (await api(`/api/bookings/${current.id}`)).data.booking
+  })
+  await t.test('admit 3/5, scan again, admit the rest and undo only that second group', async () => {
+    const created = await api('/api/bookings', 'POST', booking(play, [60, 61, 62, 63, 64]))
+    assert.equal(created.status, 201)
+    const bookingId = created.data.bookingId
+    const change = (path, seats, version) => api(`/api/admin/${path}`, 'POST', { bookingId, seats, version }, { Cookie: cookie })
+    for (const invalid of [[], [60, 60], [65]]) assert.equal((await change('checkin', invalid, 0)).status, 400)
+    const first = await change('checkin', [60, 62, 64], 0)
+    assert.equal(first.status, 200)
+    assert.equal(first.data.booking.status, 'confirmed')
+    assert.deepEqual(first.data.booking.checked_in_seats, [60, 62, 64])
+    assert.equal((await change('checkin', [61], 0)).status, 409)
+    assert.equal((await change('checkin', [60], 1)).status, 409)
+    assert.equal((await change('checkin')).status, 409)
+    assert.equal((await api(`/api/bookings/${bookingId}`, 'DELETE', { version: 1 })).status, 409)
+    assert.equal((await api(`/api/bookings/${bookingId}`, 'PATCH', { version: 1, seats: [61] })).status, 409)
+    const scan = await api(`/api/admin/tickets?code=KTR1:${first.data.booking.admission_token}`, 'GET', undefined, { Cookie: cookie })
+    assert.deepEqual(scan.data.booking.checked_in_seats, [60, 62, 64])
+    const all = await change('checkin', [61, 63], scan.data.booking.version)
+    assert.equal(all.data.booking.status, 'checked_in')
+    assert.equal(all.data.booking.checked_in_seats.length, 5)
+    const undo = await change('checkout', [61, 63], all.data.booking.version)
+    assert.equal(undo.data.booking.status, 'confirmed')
+    assert.deepEqual(undo.data.booking.checked_in_seats, [60, 62, 64])
+    const reset = await change('checkout', [60, 62, 64], undo.data.booking.version)
+    assert.equal(reset.data.booking.checked_in_at, null)
+    assert.deepEqual(reset.data.booking.checked_in_seats, [])
   })
   await t.test('cancellation releases seats and logout revokes the session', async () => {
     assert.equal((await api(`/api/bookings/${current.id}`, 'DELETE', { version: current.version })).status, 200)

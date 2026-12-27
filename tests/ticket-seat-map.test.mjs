@@ -8,7 +8,7 @@ const require = createRequire(import.meta.url)
 const { build } = require(require.resolve('esbuild', { paths: [require.resolve('wrangler')] }))
 const compiled = await build({
   entryPoints: ['src/components/booking/TicketSeatMap.tsx'], bundle: true, write: false,
-  format: 'esm', platform: 'node', jsx: 'automatic', tsconfig: 'tsconfig.json',
+  format: 'esm', platform: 'node', jsx: 'automatic', tsconfig: 'tsconfig.json', loader: { '.css': 'empty' },
 })
 const { default: TicketSeatMap } = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`)
 const render = (capacity, seats) => renderToStaticMarkup(createElement(TicketSeatMap, { capacity, seats }))
@@ -32,4 +32,15 @@ test('the ticket respects partial rows and ignores unavailable seats', () => {
 test('the map is omitted when no seat can be shown', () => {
   assert.equal(render(78, []), '')
   assert.equal(render(68, [0, 9, 79]), '')
+})
+
+test('admission shows the same seats in row order without repeating the guest heading', () => {
+  const seats = [79, 5, 4, 1]
+  const html = renderToStaticMarkup(createElement(TicketSeatMap, { capacity: 78, seats, admission: true }))
+  const highlighted = [...html.matchAll(/title="Reservierter Platz ([A-Z]\d+)"/g)].map(match => match[1])
+  assert.deepEqual(highlighted, ['A2', 'A5', 'A6', 'H10'])
+  assert.deepEqual(highlighted, marked(render(78, seats)))
+  assert.match(html, /A5 links vom Mittelgang, A6 rechts vom Mittelgang/)
+  assert.doesNotMatch(html, /Hier sitzt du|<button|<input/)
+  assert.deepEqual(seats, [79, 5, 4, 1])
 })

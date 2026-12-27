@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getRequestContext } from '@cloudflare/next-on-pages'
 import { requireAdminAuth } from '@/lib/admin-auth'
 import type { BookingWithSeats } from '@/types/database'
+import { admittedSeats } from '@/lib/tickets'
 
 const TOTAL_SEATS_PER_ROW = 10
 const CSV_HEADERS = [
@@ -12,7 +13,8 @@ const CSV_HEADERS = [
   'Vorstellungsdatum',
   'Status',
   'Plätze',
-  'Angelegt am'
+  'Angelegt am',
+  'Eingelassene Plätze'
 ]
 
 const getSeatLabel = (seatNumber: number): string => {
@@ -54,7 +56,8 @@ const createCsvResponse = (bookings: BookingWithSeats[], filenameSuffix: string)
     booking.play?.display_date || '',
     booking.status,
     formatSeatsForCsv(booking.seats),
-    new Date(booking.created_at).toISOString()
+    new Date(booking.created_at).toISOString(),
+    formatSeatsForCsv(admittedSeats(booking))
   ])
   
   const csv = [CSV_HEADERS, ...rows]
@@ -127,6 +130,7 @@ export async function GET(request: NextRequest) {
         SELECT 
           b.*,
           GROUP_CONCAT(bs.seat_number) as seat_numbers,
+          GROUP_CONCAT(CASE WHEN bs.checked_in_at IS NOT NULL OR b.status = 'checked_in' THEN bs.seat_number END) AS admitted,
           p.title as play_title,
           p.display_date as play_display_date,
           p.total_seats as play_total_seats
@@ -144,6 +148,7 @@ export async function GET(request: NextRequest) {
         SELECT 
           b.*,
           GROUP_CONCAT(bs.seat_number) as seat_numbers,
+          GROUP_CONCAT(CASE WHEN bs.checked_in_at IS NOT NULL OR b.status = 'checked_in' THEN bs.seat_number END) AS admitted,
           p.title as play_title,
           p.display_date as play_display_date,
           p.total_seats as play_total_seats
@@ -177,6 +182,7 @@ export async function GET(request: NextRequest) {
       version: Number(row.version) || 0,
       email_status: String(row.email_status || 'unknown'),
       seats: row.seat_numbers ? String(row.seat_numbers).split(',').map(Number) : [],
+      checked_in_seats: row.admitted ? String(row.admitted).split(',').map(Number) : [],
       play: {
         id: String(row.play_id),
         title: String(row.play_title),

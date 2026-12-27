@@ -26,6 +26,7 @@ async function change(request:Request,{params}:Context,cancel:boolean) {
     const {env,ctx} = getRequestContext()
     const booking = await getBookingById(env.DB,(await params).id)
     if (!booking?.play) return ticketJson({error:'Buchung nicht gefunden.'},404)
+    if (booking.checked_in_at) return ticketJson({error:'Schon Gäste eingelassen. Bitte wende dich an das Team am Einlass.'},409)
     const body = await request.json() as { seats?:unknown; version?:number }
     if (booking.status !== 'confirmed' || hasStarted(booking.play)) return ticketJson({error:'Diese Buchung kann nicht mehr geändert werden. Bitte wende dich an das Theater.'},409)
     if (body.version !== (booking.version || 0)) return ticketJson({error:'Die Buchung wurde inzwischen geändert. Bitte lade dein Ticket erneut.',code:'changed'},409)

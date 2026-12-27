@@ -6,7 +6,7 @@ export type StatsPlay = { id: string; display_date: string; date: string; time: 
 export type StatsBooking = {
   play_id: string; status: 'confirmed' | 'cancelled' | 'checked_in'
   created_at: string; cancelled_at: string | null; checked_in_at: string | null
-  seats: number[]; guest: number; email_status: string; wallet: boolean
+  seats: number[]; admissionTimes: string[]; guest: number; email_status: string; wallet: boolean
 }
 export type StatsData = { plays: StatsPlay[]; bookings: StatsBooking[] }
 
@@ -16,16 +16,18 @@ export async function loadStatsData(db: D1Database): Promise<StatsData> {
     db.prepare('SELECT id, display_date, date, time, timezone, total_seats FROM plays ORDER BY date, time'),
     db.prepare(`SELECT b.play_id, b.status, b.created_at, b.cancelled_at, b.checked_in_at, b.email_status, b.wallet_issued,
       lower(trim(b.email)) AS email,
+      (SELECT group_concat(COALESCE(s.checked_in_at, CASE WHEN b.status = 'checked_in' THEN b.checked_in_at END))
+        FROM booked_seats s WHERE s.booking_id = b.id) AS times,
       (SELECT group_concat(s.seat_number) FROM booked_seats s WHERE s.booking_id = b.id) AS seats
       FROM bookings b ORDER BY b.created_at`),
   ])
   const guests = new Map<string, number>()
-  type Row = Omit<StatsBooking, 'seats' | 'guest' | 'wallet'> & { email: string; seats: string | null; wallet_issued: number }
+  type Row = Omit<StatsBooking, 'seats' | 'guest' | 'wallet' | 'admissionTimes'> & { email: string; seats: string | null; times: string | null; wallet_issued: number }
   return {
     plays: plays.results as StatsPlay[],
-    bookings: (bookings.results as Row[]).map(({ email, seats, wallet_issued, ...row }) => {
+    bookings: (bookings.results as Row[]).map(({ email, seats, times, wallet_issued, ...row }) => {
       if (!guests.has(email)) guests.set(email, guests.size + 1)
-      return { ...row, guest: guests.get(email)!, wallet: !!wallet_issued, seats: seats ? String(seats).split(',').map(Number) : [] }
+      return { ...row, guest: guests.get(email)!, wallet: !!wallet_issued, admissionTimes: times?.split(',') ?? [], seats: seats ? String(seats).split(',').map(Number) : [] }
     }),
   }
 }
@@ -63,7 +65,8 @@ export function summarize({ plays, bookings }: StatsData, playId = 'all', now = 
   const inScope = new Set(scope.map(play => play.id))
   const all = bookings.filter(booking => inScope.has(booking.play_id))
   const active = all.filter(booking => booking.status !== 'cancelled')
-  const arrived = active.filter(booking => booking.status === 'checked_in')
+  const present = (booking: StatsBooking) => booking.status === 'checked_in' ? booking.seats.length : booking.admissionTimes.length
+  const arrivedSeats = sum(active, present)
   const recent = active.filter(booking => now - databaseTime(booking.created_at).getTime() < 86_400_000)
 
   const seats = sum(active, booking => booking.seats.length)
@@ -83,8 +86,8 @@ export function summarize({ plays, bookings }: StatsData, playId = 'all', now = 
     repeatGuests: [...perGuest.values()].filter(count => count > 1).length,
     newBookings: recent.length,
     newSeats: sum(recent, booking => booking.seats.length),
-    arrivedSeats: sum(arrived, booking => booking.seats.length),
-    arrivalRate: ratio(sum(arrived, booking => booking.seats.length), seats),
+    arrivedSeats,
+    arrivalRate: ratio(arrivedSeats, seats),
     cancellations: all.length - active.length,
     cancellationRate: ratio(all.length - active.length, all.length),
     wallet: active.filter(booking => booking.wallet).length,
@@ -96,7 +99,7 @@ export function summarize({ plays, bookings }: StatsData, playId = 'all', now = 
   const perPlay = scope.map(play => {
     const own = active.filter(booking => booking.play_id === play.id)
     const taken = sum(own, booking => booking.seats.length)
-    const here = sum(own.filter(booking => booking.status === 'checked_in'), booking => booking.seats.length)
+    const here = sum(own, present)
     return {
       id: play.id,
       label: play.display_date,
@@ -175,13 +178,12 @@ export function summarize({ plays, bookings }: StatsData, playId = 'all', now = 
   const arrivals = Array.from({ length: (ARRIVAL_LAST - ARRIVAL_FIRST) / ARRIVAL_STEP + 1 }, (_, index) => ({
     from: ARRIVAL_FIRST + index * ARRIVAL_STEP, guests: 0,
   }))
-  for (const booking of arrived) {
-    if (!booking.checked_in_at) continue
-    const offset = (databaseTime(booking.checked_in_at).getTime() - starts.get(booking.play_id)!) / 60_000
-    for (let i = 0; i < booking.seats.length; i++) minutes.push(offset)
+  for (const booking of active) for (const time of booking.admissionTimes) {
+    const offset = (databaseTime(time).getTime() - starts.get(booking.play_id)!) / 60_000
+    minutes.push(offset)
     // Everything earlier or later than the window is collected in the outer bars.
     const index = Math.floor((offset - ARRIVAL_FIRST) / ARRIVAL_STEP)
-    arrivals[Math.min(arrivals.length - 1, Math.max(0, index))].guests += booking.seats.length
+    arrivals[Math.min(arrivals.length - 1, Math.max(0, index))].guests += 1
   }
 
   return {

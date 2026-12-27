@@ -1,6 +1,6 @@
 import type { D1Database } from '@/types/env'
 import type { Play, Booking, BookingWithSeats, PlayWithAvailability } from '@/types/database'
-import { hasStarted } from './tickets'
+import { admittedSeats, hasStarted } from './tickets'
 
 export async function getAllPlaysWithAvailability(db: D1Database): Promise<PlayWithAvailability[]> {
   const result = await db.prepare(`SELECT p.*, COUNT(bs.seat_number) as booked_seats,
@@ -26,13 +26,42 @@ export async function getBookingById(db: D1Database, id: string): Promise<Bookin
   // status/version with new seats in the ticket or Google Wallet pass.
   const [bookingRows, seatRows, playRows] = await db.batch([
     db.prepare('SELECT * FROM bookings WHERE id = ?').bind(id),
-    db.prepare('SELECT seat_number FROM booked_seats WHERE booking_id = ? ORDER BY seat_number').bind(id),
+    db.prepare('SELECT seat_number, checked_in_at FROM booked_seats WHERE booking_id = ? ORDER BY seat_number').bind(id),
     db.prepare('SELECT * FROM plays WHERE id = (SELECT play_id FROM bookings WHERE id = ?)').bind(id),
   ])
   const booking = bookingRows.results?.[0] as Booking | undefined
   if (!booking) return null
   const play = playRows.results?.[0] as Play | undefined
-  return { ...booking, seats: (seatRows.results as {seat_number: number}[] || []).map(row => row.seat_number), ...(play && { play }) }
+  const rows = seatRows.results as { seat_number: number; checked_in_at: string | null }[] || []
+  const seats = rows.map(row => row.seat_number)
+  const checked_in_seats = booking.status === 'checked_in' ? seats : rows.filter(row => row.checked_in_at).map(row => row.seat_number)
+  return { ...booking, seats, checked_in_seats, ...(play && { play }) }
+}
+
+// Only change the seats in this request. A stale scanner must never admit a second group.
+export async function changeAdmission(db: D1Database, booking: BookingWithSeats, entering: boolean, seats: number[]) {
+  const inside = new Set(admittedSeats(booking))
+  if (booking.status === 'cancelled' || !seats.length || new Set(seats).size !== seats.length ||
+    seats.some(seat => !booking.seats.includes(seat) || inside.has(seat) === entering)) return false
+  for (const seat of seats) {
+    if (entering) inside.add(seat)
+    else inside.delete(seat)
+  }
+  const status = inside.size === booking.seats.length ? 'checked_in' : 'confirmed'
+  const version = booking.version ?? 0
+  const guard = "id = ? AND version = ? AND status IN ('confirmed','checked_in')"
+  const legacyTime = booking.status === 'checked_in' ? booking.checked_in_at : null
+  const results = await db.batch([
+    db.prepare(`UPDATE booked_seats SET checked_in_at = CASE
+      WHEN seat_number IN (SELECT value FROM json_each(?)) THEN COALESCE(checked_in_at, ?, datetime('now'))
+      ELSE NULL END WHERE booking_id = ? AND EXISTS (SELECT 1 FROM bookings WHERE ${guard})`)
+      .bind(JSON.stringify([...inside]), legacyTime, booking.id, booking.id, version),
+    db.prepare(`UPDATE bookings SET status = ?,
+      checked_in_at = (SELECT MAX(checked_in_at) FROM booked_seats WHERE booking_id = ?),
+      version = version + 1, wallet_sync_pending = 1 WHERE ${guard}`)
+      .bind(status, booking.id, booking.id, version),
+  ])
+  return !!results[1].meta.changes
 }
 
 export async function getBookingByRequestKey(db: D1Database, key: string) {
@@ -65,14 +94,14 @@ export async function createBooking(db: D1Database, data: {
 
 export async function updateBookingSeats(db: D1Database, booking: BookingWithSeats, seats: number[]) {
   const version = booking.version || 0
-  const allowed = `EXISTS (SELECT 1 FROM bookings WHERE id = ? AND status = 'confirmed' AND version = ?)`
+  const allowed = `EXISTS (SELECT 1 FROM bookings WHERE id = ? AND status = 'confirmed' AND checked_in_at IS NULL AND version = ?)`
   try {
     const results = await db.batch([
       db.prepare(`DELETE FROM booked_seats WHERE booking_id = ? AND ${allowed}`).bind(booking.id,booking.id,version),
       ...seats.map(seat => db.prepare(`INSERT INTO booked_seats (booking_id,play_id,seat_number) SELECT ?,?,? WHERE ${allowed}`)
         .bind(booking.id,booking.play_id,seat,booking.id,version)),
       db.prepare(`UPDATE bookings SET version = version + 1, wallet_sync_pending = 1
-        WHERE id = ? AND status = 'confirmed' AND version = ?`).bind(booking.id,version),
+        WHERE id = ? AND status = 'confirmed' AND checked_in_at IS NULL AND version = ?`).bind(booking.id,version),
     ])
     return { success: !!results.at(-1)?.meta.changes, error: 'changed' as BookingFailure }
   } catch (error) { return { success: false, error: bookingFailure(error) } }
@@ -82,7 +111,7 @@ export async function cancelBooking(db: D1Database, booking: BookingWithSeats) {
   const version = booking.version || 0
   const results = await db.batch([
     db.prepare(`UPDATE bookings SET status = 'cancelled', cancelled_at = datetime('now'), version = version + 1, wallet_sync_pending = 1
-      WHERE id = ? AND status = 'confirmed' AND version = ?`).bind(booking.id,version),
+      WHERE id = ? AND status = 'confirmed' AND checked_in_at IS NULL AND version = ?`).bind(booking.id,version),
     db.prepare(`DELETE FROM booked_seats WHERE booking_id = ? AND EXISTS
       (SELECT 1 FROM bookings WHERE id = ? AND status = 'cancelled' AND version = ?)`).bind(booking.id,booking.id,version + 1),
   ])

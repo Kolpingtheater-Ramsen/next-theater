@@ -1,0 +1,21 @@
+.ticket-plan{padding:24px clamp(10px,4vw,30px) 28px;border-top:1px dashed var(--color-site-300)}
+.ticket-plan figcaption{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;margin-bottom:18px}
+.ticket-plan h2{font-size:1.1rem;font-weight:600;letter-spacing:-.02em}
+.ticket-plan figcaption span{display:flex;align-items:center;gap:8px;font-size:.85rem;font-weight:600}
+.ticket-plan figcaption span::before{content:'';width:14px;height:14px;border-radius:4px;background:var(--ticket-accent)}
+.ticket-plan-grid{display:grid;gap:clamp(4px,1vw,7px);max-width:520px;margin:auto;text-align:center;color:var(--color-site-100)}
+.ticket-plan-stage{margin:0 12% 6px;padding:8px 0 4px;border-top:3px solid var(--ticket-accent);border-radius:50% 50% 0 0;font-size:.68rem;font-weight:600;letter-spacing:.24em;text-transform:uppercase}
+.ticket-plan-row{display:grid;grid-template-columns:1.1em repeat(5,minmax(0,1fr)) .7fr repeat(5,minmax(0,1fr)) 1.1em;align-items:center;gap:clamp(2px,.85vw,6px);font-size:clamp(.65rem,3.2vw,.82rem);font-weight:700}
+.ticket-plan-seat{display:grid;place-items:center;height:clamp(24px,6.6vw,32px);border-radius:5px;border:1px solid var(--color-site-700);background:var(--color-site-900);font-weight:400;font-variant-numeric:tabular-nums}
+.ticket-plan strong{background:var(--ticket-accent);border:0;color:#20150d;font-weight:800;letter-spacing:-.035em;font-variant-numeric:proportional-nums}
+@media screen and (max-width:480px){
+  .ticket-plan-row{grid-template-columns:1.1em 1.25fr repeat(4,minmax(0,1fr)) .7fr repeat(4,minmax(0,1fr)) 1.25fr 1.1em}
+}
+@media print{
+  .ticket-plan{padding:14px 20px 18px;border-color:#777}
+  .ticket-plan figcaption{margin-bottom:8px}
+  .ticket-plan-grid{color:#111;max-width:440px;gap:4px}
+  .ticket-plan-stage{padding:4px 0;margin-bottom:2px;border-color:#333}
+  .ticket-plan-seat{height:24px;background:white;border-color:#bbb}
+  .ticket-plan strong,.ticket-plan figcaption span::before{background:#eee;border:2px solid #111;color:#000}
+}

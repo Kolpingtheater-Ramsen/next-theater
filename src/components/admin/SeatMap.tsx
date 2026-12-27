@@ -1,7 +1,7 @@
 'use client'
 
 import type { BookingWithSeats } from '@/types/database'
-import { BLOCKED_SEATS, SEATS_PER_ROW, seatLabel } from '@/lib/tickets'
+import { admittedSeats, BLOCKED_SEATS, SEATS_PER_ROW, seatLabel } from '@/lib/tickets'
 
 type Props = {
   capacity: number
@@ -28,7 +28,7 @@ export default function SeatMap({ capacity, bookings, color, onSelect }: Props) 
             const seat = row * SEATS_PER_ROW + column
             if (seat >= positions || BLOCKED_SEATS.includes(seat)) return <i key={seat} />
             const booking = taken.get(seat)
-            const state = !booking ? 'free' : booking.status === 'checked_in' ? 'in' : 'reserved'
+            const state = !booking ? 'free' : admittedSeats(booking).includes(seat) ? 'in' : 'reserved'
             const label = booking
               ? `${seatLabel(seat)}: ${booking.name}, ${state === 'in' ? 'ist da' : 'noch nicht da'}`
               : `${seatLabel(seat)}: frei`

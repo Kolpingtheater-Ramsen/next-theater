@@ -33,7 +33,7 @@ export default function EditBookingPage() {
       if (!response.ok || !data.booking?.play) throw new Error(data.error || 'Ticket nicht gefunden.')
       setBooking(data.booking)
       setSeats(data.booking.seats)
-      if (data.booking.status !== 'confirmed' || hasStarted(data.booking.play)) return
+      if (data.booking.status !== 'confirmed' || data.booking.checked_in_at || hasStarted(data.booking.play)) return
       const availability = await fetch(`/api/plays/${data.booking.play_id}/seats`, { cache: 'no-store' })
       const result = await availability.json() as { success: boolean; bookedSeats: number[] }
       if (!availability.ok || !result.success) throw new Error('Die freien Plätze konnten nicht geladen werden. Bitte versuche es erneut.')
@@ -62,7 +62,7 @@ export default function EditBookingPage() {
     } catch (err) { setError(err instanceof Error ? err.message : 'Die Verbindung wurde unterbrochen. Bitte lade dein Ticket neu und prüfe die reservierten Plätze.') }
     finally { setBusy(false); setConfirm(false) }
   }
-  const editable = booking?.play && booking.status === 'confirmed' && !hasStarted(booking.play)
+  const editable = booking?.play && booking.status === 'confirmed' && !booking.checked_in_at && !hasStarted(booking.play)
   const changed = booking && JSON.stringify([...seats].sort((a,b) => a-b)) !== JSON.stringify([...booking.seats].sort((a,b) => a-b))
   return <>
     <Link className='ticket-back' href={`/booking/view/${bookingId}`}>← Zurück zu deinem Ticket</Link>

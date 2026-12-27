@@ -1,5 +1,5 @@
 import type { BookingWithSeats, Play } from '@/types/database'
-import { performanceStart, seatLabel } from './tickets'
+import { admittedSeats, performanceStart, seatLabel } from './tickets'
 
 // "Müller", "Mueller" and "MULLER" must all find the same guest at the door.
 export function foldName(value: string) {
@@ -29,15 +29,16 @@ export function currentPerformance<T extends Pick<Play, 'date' | 'time' | 'timez
   return sorted.find(play => performanceStart(play).getTime() + ADMISSION_WINDOW_MS > now) || sorted.at(-1)
 }
 
-export function guestCounts(bookings: Pick<BookingWithSeats, 'status' | 'seats'>[]) {
-  const counts = { bookings: 0, seats: 0, arrivedBookings: 0, arrivedSeats: 0 }
+export function guestCounts(bookings: Pick<BookingWithSeats, 'status' | 'seats' | 'checked_in_seats'>[]) {
+  const counts = { bookings: 0, seats: 0, openBookings: 0, arrivedBookings: 0, arrivedSeats: 0 }
   for (const booking of bookings) {
     if (booking.status === 'cancelled') continue
     counts.bookings += 1
     counts.seats += booking.seats.length
-    if (booking.status !== 'checked_in') continue
-    counts.arrivedBookings += 1
-    counts.arrivedSeats += booking.seats.length
+    const present = admittedSeats(booking).length
+    if (present < booking.seats.length) counts.openBookings += 1
+    if (present) counts.arrivedBookings += 1
+    counts.arrivedSeats += present
   }
   return counts
 }

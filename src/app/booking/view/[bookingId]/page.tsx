@@ -7,7 +7,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import ConfirmDialog from '@/components/booking/ConfirmDialog'
 import TicketSeatMap from '@/components/booking/TicketSeatMap'
 import TicketSupportNotice from '@/components/booking/TicketSupportNotice'
-import { admissionCode, DEFAULT_VENUE, formatDay, hasStarted, seatLabel, ticketCalendar } from '@/lib/tickets'
+import { admittedSeats, admissionCode, DEFAULT_VENUE, formatDay, hasStarted, performanceStart, seatLabel, ticketCalendar } from '@/lib/tickets'
 import type { BookingWithSeats } from '@/types/database'
 
 export const runtime = 'edge'
@@ -75,10 +75,14 @@ export default function BookingViewPage() {
   if (!booking?.play) return <div className='ticket-empty'><h1 className='ticket-section-title'>Dein Ticket</h1><p role='alert' className='ticket-muted'>{error || 'Buchung nicht gefunden. Bitte prüfe deinen Ticketlink.'}</p><button className='ticket-button mt-5' onClick={load}>Erneut laden</button><Link className='ticket-back block' href='/booking'>Zu den Vorstellungen</Link></div>
   const play = booking.play
   const past = hasStarted(play, now)
-  const valid = booking.status === 'confirmed' && !past
-  const status = booking.status === 'cancelled' ? 'Storniert' : booking.status === 'checked_in' ? 'Bereits eingecheckt' : past ? 'Vorstellung hat begonnen' : 'Reservierung bestätigt'
+  const inside = admittedSeats(booking).length
+  const partial = inside > 0 && booking.status === 'confirmed'
+  const remaining = booking.seats.length - inside
+  const stillRunning = play.duration_minutes && now < performanceStart(play).getTime() + play.duration_minutes * 60_000
+  const valid = booking.status === 'confirmed' && (!past || (partial && !!stillRunning))
+  const status = booking.status === 'cancelled' ? 'Storniert' : booking.status === 'checked_in' ? 'Bereits eingecheckt' : partial ? `${inside} von ${booking.seats.length} Gästen eingecheckt` : past ? 'Vorstellung hat begonnen' : 'Reservierung bestätigt'
   return <div className='ticket-confirmed'>
-    <div className='ticket-no-print'><Link className='ticket-back' href='/booking'>← Zu den Vorstellungen</Link>{valid && <p className='ticket-success-line'>Deine Plätze sind reserviert.</p>}</div>
+    <div className='ticket-no-print'><Link className='ticket-back' href='/booking'>← Zu den Vorstellungen</Link>{valid && !partial && <p className='ticket-success-line'>Deine Plätze sind reserviert.</p>}</div>
     {error && <div role='alert' className='ticket-error ticket-no-print'>{error}</div>}
     {notice && <p role='status' className='ticket-notice ticket-no-print'>{notice}</p>}
     <article className='ticket-stub' aria-label='Dein Theaterticket'>
@@ -86,7 +90,7 @@ export default function BookingViewPage() {
       <div className={`ticket-status ${booking.status === 'cancelled' ? 'cancelled' : ''}`}>{status}</div>
       <div className='ticket-stub-body'>
         <div className='ticket-stub-details'><dl><div><dt>Vorstellung</dt><dd>{formatDay(play.date, true)}<br/><strong>{play.time} Uhr</strong>{play.duration_minutes ? ` · ca. ${play.duration_minutes} Minuten` : ''}</dd></div><div><dt>Spielort</dt><dd>{play.venue || DEFAULT_VENUE}</dd></div><div><dt>Reserviert für</dt><dd>{booking.name}</dd></div><div><dt>Deine Plätze</dt><dd><div className='ticket-chips'>{booking.seats.length ? booking.seats.map(seat => <span className='ticket-chip' key={seat}>{seatLabel(seat)}</span>) : 'Keine reservierten Plätze'}</div></dd></div></dl></div>
-        <div className='ticket-stub-qr'>{valid && booking.admission_token ? <><div className='ticket-qr'><QRCodeSVG value={admissionCode(booking.admission_token)} size={200} level='M' title='QR-Code für den Einlass'/></div><p>Am Einlass vorzeigen.<br/>Gilt für alle {booking.seats.length} {booking.seats.length === 1 ? 'reservierten Platz' : 'reservierten Plätze'}.</p></> : <p>{booking.status === 'cancelled' ? 'Dieses Ticket ist nicht mehr gültig.' : booking.status === 'checked_in' ? 'Viel Freude bei der Vorstellung!' : 'Bitte wende dich an das Team am Einlass.'}</p>}</div>
+        <div className='ticket-stub-qr'>{valid && booking.admission_token ? <><div className='ticket-qr'><QRCodeSVG value={admissionCode(booking.admission_token)} size={200} level='M' title='QR-Code für den Einlass'/></div><p>Am Einlass vorzeigen.<br/>{partial ? 'Noch gültig für' : 'Gültig für'} {remaining} {remaining === 1 ? 'Person' : 'Personen'}.</p></> : <p>{booking.status === 'cancelled' ? 'Dieses Ticket ist nicht mehr gültig.' : booking.status === 'checked_in' ? 'Viel Freude bei der Vorstellung!' : 'Bitte wende dich an das Team am Einlass.'}</p>}</div>
       </div>
       {booking.status !== 'cancelled' && <TicketSeatMap capacity={play.total_seats} seats={booking.seats} />}
     </article>
@@ -95,14 +99,14 @@ export default function BookingViewPage() {
         <div className='ticket-actions'>
           <button type='button' className='ticket-button' onClick={() => window.print()}>Ticket drucken</button>
           <button type='button' className='ticket-button' onClick={calendar}>Zum Kalender hinzufügen</button>
-          {wallet && <button type='button' className='ticket-wallet' disabled={!!busy} onClick={() => action('wallet')} aria-label='Zu Google Wallet hinzufügen'>
+          {wallet && !past && <button type='button' className='ticket-wallet' disabled={!!busy} onClick={() => action('wallet')} aria-label='Zu Google Wallet hinzufügen'>
             {/* Official localized Google Wallet asset. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src='/img/google-wallet-de.svg' alt='Zu Google Wallet hinzufügen' width={250} height={48}/>
           </button>}
         </div>
         <div className='ticket-notice'><p>{booking.email_status === 'sent' ? `Die Bestätigung wurde an ${booking.email} zum Versand übergeben.` : booking.email_status === 'pending' ? 'Der E-Mail-Versand wird noch verarbeitet.' : 'Deine Plätze sind reserviert. Eine Bestätigung per E-Mail konnte noch nicht versendet werden.'}</p><p>Speichere deinen privaten Ticketlink. Darüber kannst du diese Buchung verwalten.</p><div className='ticket-actions mb-0'><button className='ticket-button' onClick={copyLink}>Ticketlink kopieren</button><button className='ticket-back' disabled={!!busy} onClick={() => action('email')}>{busy === 'email' ? 'Wird versendet …' : 'E-Mail erneut senden'}</button></div></div>
-        <section className='ticket-management'><h2 className='ticket-section-title'>Deine Buchung verwalten</h2><p className='ticket-muted'>Pläne ändern sich. Du kannst deine Plätze vor Beginn ändern oder wieder freigeben.</p><div className='ticket-actions'><Link className='ticket-button' href={`/booking/view/${bookingId}/edit`}>Plätze ändern</Link><button className='ticket-button ticket-button-danger' disabled={!!busy} onClick={() => setCancel(true)}>Buchung stornieren</button></div></section>
+        {!partial && <section className='ticket-management'><h2 className='ticket-section-title'>Deine Buchung verwalten</h2><p className='ticket-muted'>Pläne ändern sich. Du kannst deine Plätze vor Beginn ändern oder wieder freigeben.</p><div className='ticket-actions'><Link className='ticket-button' href={`/booking/view/${bookingId}/edit`}>Plätze ändern</Link><button className='ticket-button ticket-button-danger' disabled={!!busy} onClick={() => setCancel(true)}>Buchung stornieren</button></div></section>}
       </>}
       {!valid && <Link href='/booking' className='ticket-button'>Zu den Vorstellungen</Link>}
     </div>
