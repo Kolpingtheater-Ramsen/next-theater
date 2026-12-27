@@ -74,7 +74,8 @@ whether a reservation is valid. The Wallet barcode never authorizes management.
 
 ## Checks
 
-Use the committed lockfile and `pnpm-workspace.yaml` together. The deprecated
+Use Node.js 24 from `.node-version`, the committed lockfile and
+`pnpm-workspace.yaml` together. The deprecated
 Pages adapter declares an older Next.js peer range. Test the packaged worker
 after updates, including the admin redirects, cookies and D1 integration.
 

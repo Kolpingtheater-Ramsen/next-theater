@@ -31,7 +31,7 @@ Modern, content-driven website for the Kolping-Open-Air-Theater Ramsen, built wi
 
 ### Prerequisites
 
-- Node.js LTS and pnpm
+- Node.js 24 LTS (see `.node-version`) and pnpm
 
 ### Local development
 
