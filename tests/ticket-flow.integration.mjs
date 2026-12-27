@@ -21,6 +21,47 @@ test('ticket lifecycle on local D1', { skip: !base }, async t => {
   const adminLogin = await api('/api/admin/login', 'POST', { password: process.env.TICKET_TEST_ADMIN_PASSWORD || 'local-ticket-test-only' })
   assert.equal(adminLogin.status, 200)
   const adminCookie = adminLogin.headers.get('set-cookie').split(';')[0]
+  await t.test('short session by default and a persistent, revocable session on request', async () => {
+    assert.ok(adminLogin.headers.get('set-cookie').includes('Max-Age=86400'))
+    const login = await api('/api/admin/login', 'POST', { password: process.env.TICKET_TEST_ADMIN_PASSWORD || 'local-ticket-test-only', remember: true })
+    const setCookie = login.headers.get('set-cookie')
+    assert.ok(setCookie?.includes('Max-Age=2592000') && /httponly/i.test(setCookie) && /samesite=lax/i.test(setCookie))
+    assert.ok(login.headers.get('cache-control').includes('no-store'))
+    const headers = { Cookie: setCookie.split(';')[0] }
+    for (const [query, destination] of [['', '/admin/dashboard'], ['?weiter=vorab', '/booking/vorab'], ['?weiter=unbekannt', '/admin/dashboard']]) {
+      const page = await fetch(base + '/admin' + query, { headers, redirect: 'manual' })
+      assert.equal(page.status, 307)
+      assert.equal(new URL(page.headers.get('location'), base).pathname, destination)
+    }
+    const logout = await api('/api/admin/logout', 'POST', {}, headers)
+    assert.ok(logout.headers.get('set-cookie').includes('Max-Age=0'))
+    assert.equal((await api('/api/admin/plays', 'GET', undefined, headers)).status, 401)
+    assert.equal((await fetch(base + '/admin', { headers, redirect: 'manual' })).status, 200)
+    assert.equal((await api('/api/admin/plays', 'GET', undefined, { Cookie: adminCookie })).status, 200)
+  })
+  await t.test('the administration routes require a session', async () => {
+    for (const [path, method] of [['plays', 'GET'], ['plays', 'POST'], ['plays', 'PUT'], ['plays', 'DELETE'],
+      ['bookings', 'GET'], ['bookings/purge', 'DELETE'], ['bookings/local', 'DELETE'], ['analytics', 'GET'],
+      ['tickets', 'GET'], ['checkin', 'POST'], ['checkout', 'POST'], ['wallet/sync', 'POST']]) {
+      assert.equal((await api('/api/admin/' + path, method)).status, 401, path)
+    }
+  })
+  const schedule = { title: 'Test', date: '2030-12-29', time: '19:30', display_date: 'Test', total_seats: 68 }
+  const admin = { Cookie: adminCookie }
+  await t.test('validate the schedule and allow changes only to existing empty performances', async () => {
+    for (const change of [{ date: '2030-02-29' }, { time: '24:00' }, { total_seats: 0 }, { total_seats: 1.5 }, { total_seats: 259 }, { title: ' ' }]) {
+      assert.equal((await api('/api/admin/plays', 'POST', { ...schedule, ...change }, admin)).status, 400)
+    }
+    const { id } = (await api('/api/admin/plays', 'POST', schedule, admin)).data
+    assert.equal((await api('/api/admin/plays', 'PUT', { ...schedule, id, total_seats: 1 }, admin)).status, 200)
+    const stale = await api('/api/bookings', 'POST', { ...booking(id, [1]), schedule: JSON.stringify(['Test', schedule.date, schedule.time, 'Test', 68]) })
+    assert.equal(stale.status, 409)
+    assert.equal(stale.data.code, 'changed')
+    assert.equal((await api('/api/bookings', 'POST', booking(id, [2]))).status, 400)
+    assert.equal((await api('/api/admin/plays', 'DELETE', { id }, admin)).status, 200)
+    assert.equal((await api('/api/admin/plays', 'DELETE', { id }, admin)).status, 404)
+    assert.equal((await api('/api/admin/plays', 'PUT', { ...schedule, id }, admin)).status, 404)
+  })
   const fixture = await api('/api/admin/plays', 'POST', { title: `Lokaler Test ${run}`, date: '2030-12-29', time: '19:30', display_date: 'Lokaler Test', total_seats: 68 }, { Cookie: adminCookie })
   assert.equal(fixture.status, 200)
   const play = fixture.data.id
@@ -54,11 +95,24 @@ test('ticket lifecycle on local D1', { skip: !base }, async t => {
     assert.equal(repeated.data.bookingId, created.data.bookingId)
     const read = await api(`/api/bookings/${created.data.bookingId}`)
     current = read.data.booking
+    assert.ok(!('request_key' in current) && !('wallet_issued' in current))
     assert.ok(current.admission_token && !current.id.includes(current.admission_token))
     assert.equal((await api(`/api/bookings/KTR1:${current.admission_token}`)).status, 404)
     assert.ok(read.headers.get('cache-control').includes('no-store'))
     assert.equal(read.data.walletAvailable, false)
     assert.equal((await api(`/api/bookings/${current.id}/wallet`, 'POST', {})).status, 503)
+    const email = await api(`/api/bookings/${current.id}/email`, 'POST', {})
+    assert.equal(email.status, 503)
+    assert.equal(email.data.emailStatus, 'not_configured')
+  })
+  await t.test('a confirmed booking protects the schedule and its seats', async () => {
+    assert.equal((await api('/api/admin/plays', 'PUT', { ...schedule, id: play }, admin)).status, 409)
+    assert.equal((await api('/api/admin/plays', 'DELETE', { id: play }, admin)).status, 409)
+    assert.equal((await api(`/api/admin/bookings/${current.id}`, 'DELETE', {}, admin)).status, 409)
+    assert.deepEqual((await api(`/api/bookings/${current.id}`)).data.booking.seats, [20, 21])
+    assert.equal((await api('/api/admin/analytics', 'GET', undefined, admin)).status, 200)
+    assert.equal((await api('/api/admin/wallet/sync', 'POST', {}, admin)).data.enabled, false)
+    assert.equal((await api('/api/admin/bookings/purge', 'DELETE', {}, admin)).data.deletedBookings, 0)
   })
   await t.test('update, prevent stale changes and preserve selected seats', async () => {
     const withGaps = await api(`/api/bookings/${current.id}`, 'PATCH', { seats: [21, 22, 23], version: 0 })
@@ -68,6 +122,7 @@ test('ticket lifecycle on local D1', { skip: !base }, async t => {
     assert.equal(updated.status, 200)
     assert.deepEqual(updated.data.booking.seats, [20, 21, 22])
     current = updated.data.booking
+    assert.ok(!('request_key' in current) && !('wallet_sync_pending' in current))
     const stale = await api(`/api/bookings/${current.id}`, 'PATCH', { seats: [24], version: 0 })
     assert.equal(stale.status, 409)
     assert.equal(stale.data.code, 'changed')
@@ -119,6 +174,7 @@ test('ticket lifecycle on local D1', { skip: !base }, async t => {
     cookie = login.headers.get('set-cookie').split(';')[0]
     const scanned = await api(`/api/admin/tickets?code=${encodeURIComponent(`KTR1:${current.admission_token}`)}`, 'GET', undefined, { Cookie: cookie })
     assert.equal(scanned.data.booking.id, current.id)
+    assert.ok(!('email' in scanned.data.booking) && !('admission_token' in scanned.data.booking))
     assert.equal((await api('/api/admin/checkin', 'POST', { bookingId: current.id }, { Cookie: cookie })).status, 200)
     current = (await api(`/api/bookings/${current.id}`)).data.booking
     assert.equal(current.status, 'checked_in')
@@ -152,7 +208,9 @@ test('ticket lifecycle on local D1', { skip: !base }, async t => {
     assert.equal((await change('checkin')).status, 409)
     assert.equal((await api(`/api/bookings/${bookingId}`, 'DELETE', { version: 1 })).status, 409)
     assert.equal((await api(`/api/bookings/${bookingId}`, 'PATCH', { version: 1, seats: [61] })).status, 409)
-    const scan = await api(`/api/admin/tickets?code=KTR1:${first.data.booking.admission_token}`, 'GET', undefined, { Cookie: cookie })
+    assert.ok(!('request_key' in first.data.booking) && !('email' in first.data.booking))
+    const code = (await api(`/api/bookings/${bookingId}`)).data.booking.admission_token
+    const scan = await api(`/api/admin/tickets?code=KTR1:${code}`, 'GET', undefined, { Cookie: cookie })
     assert.deepEqual(scan.data.booking.checked_in_seats, [60, 62, 64])
     const all = await change('checkin', [61, 63], scan.data.booking.version)
     assert.equal(all.data.booking.status, 'checked_in')
@@ -164,13 +222,25 @@ test('ticket lifecycle on local D1', { skip: !base }, async t => {
     assert.equal(reset.data.booking.checked_in_at, null)
     assert.deepEqual(reset.data.booking.checked_in_seats, [])
   })
+  await t.test('export guest input as plain text in CSV', async () => {
+    const sample = { ...booking(play, [4]), name: '+Test, Gast' }
+    const reserved = await api('/api/bookings', 'POST', sample)
+    assert.equal(reserved.status, 201)
+    const csv = await fetch(`${base}/api/admin/bookings?playId=${play}&format=csv`, { headers: admin })
+    assert.ok((await csv.text()).includes(`"'+Test, Gast"`))
+  })
   await t.test('cancellation releases seats and logout revokes the session', async () => {
-    assert.equal((await api(`/api/bookings/${current.id}`, 'DELETE', { version: current.version })).status, 200)
+    const cancelled = await api(`/api/bookings/${current.id}`, 'DELETE', { version: current.version })
+    assert.equal(cancelled.status, 200)
+    assert.ok(!('request_key' in cancelled.data.booking) && !('wallet_sync_pending' in cancelled.data.booking))
     const read = await api(`/api/bookings/${current.id}`)
     assert.equal(read.data.booking.status, 'cancelled')
     assert.deepEqual(read.data.booking.seats, [])
     const availability = await api(`/api/plays/${play}/seats`)
     assert.ok([20, 21, 22].every(seat => !availability.data.bookedSeats.includes(seat)))
+    assert.equal((await api(`/api/admin/bookings/${current.id}`, 'DELETE', {}, admin)).status, 200)
+    assert.equal((await api(`/api/bookings/${current.id}`)).status, 404)
+    assert.equal((await api('/api/admin/logout', 'POST', {}, admin)).status, 200)
     assert.equal((await api('/api/admin/logout', 'POST', {}, { Cookie: cookie })).status, 200)
     assert.equal((await api('/api/admin/bookings', 'GET', undefined, { Cookie: cookie })).status, 401)
   })

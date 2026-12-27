@@ -2,14 +2,14 @@ import { getRequestContext } from '@cloudflare/next-on-pages'
 import { requireAdminAuth } from './admin-auth'
 import { changeAdmission, getBookingById } from './db'
 import { syncWalletPass } from './google-wallet'
-import { ticketJson } from './ticket-http'
+import { admissionTicket, readBody, ticketJson } from './ticket-http'
 import { admittedSeats } from './tickets'
 
 export async function handleAdmission(request: Request, entering: boolean) {
-  if (!(await requireAdminAuth(request))) return ticketJson({ error: 'Bitte melde dich an.' }, 401)
   try {
+    if (!(await requireAdminAuth(request))) return ticketJson({ error: 'Bitte melde dich an.' }, 401)
     const { env, ctx } = getRequestContext()
-    const { bookingId, seats, version } = await request.json() as { bookingId?: unknown; seats?: unknown; version?: unknown }
+    const { bookingId, seats, version } = await readBody(request)
     if (typeof bookingId !== 'string') return ticketJson({ error: 'Ticket fehlt.' }, 400)
     const booking = await getBookingById(env.DB, bookingId)
     if (!booking || booking.status === 'cancelled') return ticketJson({ error: 'Ticket nicht gültig.' }, 409)
@@ -28,7 +28,9 @@ export async function handleAdmission(request: Request, entering: boolean) {
       return ticketJson({ error: 'Einlass inzwischen geändert. Bitte prüfe die Plätze erneut.' }, 409)
     }
     ctx.waitUntil(syncWalletPass(env, bookingId))
-    return ticketJson({ success: true, booking: await getBookingById(env.DB, bookingId) })
+    const saved = await getBookingById(env.DB, bookingId)
+    if (!saved) return ticketJson({ error: 'Ticket nicht mehr verfügbar.' }, 409)
+    return ticketJson({ success: true, booking: admissionTicket(saved) })
   } catch (error) {
     return ticketJson({ error: 'Einlass konnte nicht gespeichert werden.' }, error instanceof SyntaxError ? 400 : 503)
   }

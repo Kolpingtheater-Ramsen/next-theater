@@ -1,7 +1,7 @@
 'use client'
 
 import type { BookingWithSeats } from '@/types/database'
-import { admittedSeats, BLOCKED_SEATS, SEATS_PER_ROW, seatLabel } from '@/lib/tickets'
+import { admittedSeats, SEATS_PER_ROW, seatLabel, seatNumbers } from '@/lib/tickets'
 
 type Props = {
   capacity: number
@@ -15,8 +15,8 @@ export default function SeatMap({ capacity, bookings, color, onSelect }: Props) 
   for (const booking of bookings) {
     if (booking.status !== 'cancelled') for (const seat of booking.seats) taken.set(seat, booking)
   }
-  const positions = capacity + BLOCKED_SEATS.length
-  const rows = Math.ceil(positions / SEATS_PER_ROW)
+  const layout = new Set(seatNumbers(capacity))
+  const rows = Math.ceil((Math.max(-1, ...layout) + 1) / SEATS_PER_ROW)
 
   return (
     <div className='admin-seatmap' style={{ '--c': color } as React.CSSProperties}>
@@ -26,7 +26,7 @@ export default function SeatMap({ capacity, bookings, color, onSelect }: Props) 
           <span aria-hidden='true'>{String.fromCharCode(65 + row)}</span>
           {Array.from({ length: SEATS_PER_ROW }, (_, column) => {
             const seat = row * SEATS_PER_ROW + column
-            if (seat >= positions || BLOCKED_SEATS.includes(seat)) return <i key={seat} />
+            if (!layout.has(seat)) return <i key={seat} />
             const booking = taken.get(seat)
             const state = !booking ? 'free' : admittedSeats(booking).includes(seat) ? 'in' : 'reserved'
             const label = booking

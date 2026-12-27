@@ -1,0 +1,8 @@
+overrides:
+  next>postcss: 8.5.35
+  recharts>es-toolkit: ^1.53.1
+  next>sharp: 0.35.6
+  # Share the tested CLI toolchain with the older Pages adapter.
+  '@cloudflare/next-on-pages>cookie': 0.7.2
+  '@cloudflare/next-on-pages>esbuild': 0.28.2
+  '@cloudflare/next-on-pages>miniflare': 5.20261217.1

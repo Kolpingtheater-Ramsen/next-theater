@@ -1,5 +1,22 @@
 import { NextResponse } from 'next/server'
 import type { D1Database } from '@/types/env'
+import type { BookingWithSeats } from '@/types/database'
+
+// Keep internal request keys and provider state out of all ticket responses.
+export function admissionTicket(booking: BookingWithSeats) {
+  const { id, play_id, name, status, checked_in_at, version, seats, checked_in_seats, play } = booking
+  return { id, play_id, name, status, checked_in_at, version, seats, checked_in_seats, play }
+}
+
+export function guestTicket(booking: BookingWithSeats) {
+  const { email, email_status, admission_token, created_at, cancelled_at } = booking
+  return { ...admissionTicket(booking), email, email_status, admission_token, created_at, cancelled_at }
+}
+
+export async function readBody(request: Request): Promise<Record<string, unknown>> {
+  const value = await request.json().catch(() => null)
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
+}
 
 export function ticketJson(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store, private', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow' } })

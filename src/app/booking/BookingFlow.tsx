@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import SeatSelection from '@/components/booking/SeatSelection'
 import BookingForm from '@/components/booking/BookingForm'
 import BookingSummary from '@/components/booking/BookingSummary'
@@ -12,14 +11,13 @@ import SeatWarning from '@/components/booking/SeatWarning'
 import TicketSupportNotice from '@/components/booking/TicketSupportNotice'
 import WinterReleaseRefresh from '@/components/WinterReleaseRefresh'
 import type { SeatPolicyResult } from '@/lib/seat-policy'
-import { formatDay } from '@/lib/tickets'
+import { formatDay, scheduleKey } from '@/lib/tickets'
 import { isRomeoJuliaPerformance } from '@/lib/winter-release'
 import type { PlayWithAvailability } from '@/types/database'
 
 type Step = 'date' | 'seats' | 'details'
 
 export default function BookingFlow({ forGuest = false, preview = false }: { forGuest?: boolean; preview?: boolean }) {
-  const router = useRouter()
   const [plays, setPlays] = useState<PlayWithAvailability[]>([])
   const [play, setPlay] = useState<PlayWithAvailability | null>(null)
   const [step, setStep] = useState<Step>('date')
@@ -97,7 +95,7 @@ export default function BookingFlow({ forGuest = false, preview = false }: { for
     setBusy(true)
     setError('')
     setField(undefined)
-    const payload = JSON.stringify({ playId: play.id, seats, name: name.trim(), email: email.trim() })
+    const payload = JSON.stringify({ playId: play.id, schedule: scheduleKey(play), seats, name: name.trim(), email: email.trim() })
     if (request.current.payload !== payload) request.current = { payload, key: crypto.randomUUID() }
     try {
       const response = await fetch('/api/bookings', {
@@ -106,7 +104,13 @@ export default function BookingFlow({ forGuest = false, preview = false }: { for
       })
       const data = await response.json() as { success: boolean; bookingId: string; code?: string; bookedSeats: number[]; field?: string; error?: string }
       if (!response.ok || !data.success) {
-        if (data.code === 'seat_conflict') {
+        if (data.code === 'changed') {
+          setPlay(null)
+          setSeats([])
+          setSeatsReady(false)
+          go('date')
+          await loadPlays()
+        } else if (data.code === 'seat_conflict') {
           setBooked(data.bookedSeats)
           setSeats(existing => existing.filter(seat => !data.bookedSeats.includes(seat)))
           go('seats')
@@ -115,7 +119,8 @@ export default function BookingFlow({ forGuest = false, preview = false }: { for
         setError(data.error || 'Deine Buchung konnte nicht gespeichert werden. Bitte versuche es erneut.')
         return
       }
-      router.push(`/booking/view/${encodeURIComponent(data.bookingId)}?new=true`)
+      // Start a separate document without scripts from the public booking page.
+      window.location.replace(`/booking/view/${encodeURIComponent(data.bookingId)}?new=true`)
     } catch { setError('Die Verbindung wurde unterbrochen. Deine Angaben bleiben erhalten. Bitte versuche es erneut.') }
     finally { setBusy(false); submitting.current = false }
   }
@@ -155,7 +160,7 @@ export default function BookingFlow({ forGuest = false, preview = false }: { for
     {preview && <div className='ticket-notice'>
       <WinterReleaseRefresh />
       <p>Vorschau. Die öffentliche Reservierung startet am 1. Dezember.</p>
-      <Link href='/booking/vorab' prefetch={false} className='underline underline-offset-4'>Vorabreservierung fürs Theaterteam</Link>
+      <a href='/booking/vorab' className='underline underline-offset-4'>Vorabreservierung fürs Theaterteam</a>
     </div>}
     <ol className='ticket-steps' aria-label='Buchungsschritte'>
       {(['date', 'seats', 'details'] as const).map((item, i) => <li key={item} aria-current={step === item ? 'step' : undefined}>{['Termin', 'Plätze', forGuest ? 'Gastdaten' : 'Deine Daten'][i]}</li>)}

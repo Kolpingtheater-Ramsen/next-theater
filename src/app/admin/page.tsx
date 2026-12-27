@@ -1,73 +1,17 @@
-"use client"
+import { cookies } from 'next/headers'
+import { redirect } from 'next/navigation'
+import { hasAdminSession } from '@/lib/admin-auth'
+import AdminLoginForm from './AdminLoginForm'
 
-import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+export const runtime = 'edge'
+export const dynamic = 'force-dynamic'
 
-export default function AdminLoginPage() {
-  const [password, setPassword] = useState('')
-  const [error, setError] = useState('')
-  const [isLoading, setIsLoading] = useState(false)
-  const [showPassword, setShowPassword] = useState(false)
-  const router = useRouter()
+type Props = { searchParams: Promise<{ weiter?: string | string[] }> }
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setError('')
-    setIsLoading(true)
+export default async function AdminPage({ searchParams }: Props) {
+  const destination = (await searchParams).weiter === 'vorab' ? '/booking/vorab' : '/admin/dashboard'
+  const token = (await cookies()).get('admin-token')?.value
+  if (await hasAdminSession(token)) redirect(destination)
 
-    try {
-      const response = await fetch('/api/admin/login', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include',
-        body: JSON.stringify({ password }),
-      })
-
-      const data = await response.json() as { success: boolean; error?: string }
-
-      if (data.success) {
-        const teamBooking = new URLSearchParams(window.location.search).get('weiter') === 'vorab'
-        router.replace(teamBooking ? '/booking/vorab' : '/admin/dashboard')
-      } else {
-        setError(data.error || 'Anmeldung fehlgeschlagen')
-      }
-    } catch (err) {
-      console.error('Login error:', err)
-      setError('Anmeldung fehlgeschlagen. Bitte versuchen Sie es erneut.')
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  return (
-    <div className='admin-login'>
-      <div className='admin-login-card'>
-        <div className='admin-login-art' aria-hidden='true' />
-        <div className='admin-login-content'>
-          <p className='admin-eyebrow'>Kolpingtheater Ramsen</p>
-          <h1>Hinter den Kulissen</h1>
-          <p className='admin-muted'>Buchungen, Aufführungen und Einlass verwalten.</p>
-          <form onSubmit={handleSubmit}>
-            <label htmlFor='password'>Admin-Passwort</label>
-            <div className='admin-password'>
-              <input id='password' name='password' type={showPassword ? 'text' : 'password'} value={password}
-                onChange={e => setPassword(e.target.value)} autoComplete='current-password' required autoFocus
-                aria-describedby={error ? 'login-error' : undefined} aria-invalid={!!error} />
-              <button type='button' onClick={() => setShowPassword(!showPassword)}
-                aria-label={showPassword ? 'Passwort verbergen' : 'Passwort anzeigen'} aria-pressed={showPassword}>
-                {showPassword ? 'Verbergen' : 'Anzeigen'}
-              </button>
-            </div>
-            {error && <p id='login-error' role='alert' className='admin-error'>{error}</p>}
-            <button type='submit' disabled={isLoading} className='admin-button admin-button-primary admin-login-submit'>
-              {isLoading ? 'Anmelden …' : 'Anmelden'}
-            </button>
-          </form>
-          <a href='/booking' className='admin-login-back'>← Zur Ticketseite</a>
-        </div>
-      </div>
-    </div>
-  )
+  return <AdminLoginForm destination={destination} />
 }

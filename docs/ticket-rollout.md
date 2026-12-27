@@ -1,9 +1,9 @@
 # Ticket booking rollout
 
-The ticket pages contain six performances of Romeo und Julia on 27, 28 and
-29 December 2026, at 17:00 and 19:30 each day. The seed uses the existing venue,
-68 bookable seats and free admission. A booking contains at most five seats.
-No duration is assumed. Navigation and homepage content are unchanged.
+After migration 0008 the regular schedule has four performances of Romeo und
+Julia on 27 and 28 December 2026, at 17:00 and 19:30 each day. Each has 78 seats
+and a duration of about 50 minutes. Admission is free. A booking contains at
+most five seats. Migration 0009 adds admission timestamps per seat.
 
 For subsequent seat-selection rules and Wallet credential setup, see
 [seat-policy-and-wallet.md](seat-policy-and-wallet.md). Apply migration 0006
@@ -22,14 +22,18 @@ branch that automatically deploys to production:
    migration runner when its history matches the current schema. Do not replay old
    migrations against an untracked production schema. Then apply the additive
    migrations `0006_seat_layout_guard.sql` and `0007_wallet_sync_jobs.sql`.
+   Check for `0008_romeo_julia_updates.sql` (schedule change) and
+   `0009_seat_admission.sql` (column `booked_seats.checked_in_at`) before
+   deploying per-seat admission. The session lifetime option requires no new columns.
 4. Deploy the tested Pages build, then check `/booking` and `/api/plays` on the
    production domain. Do not create real reservations as an automated smoke test.
 
 Migration 0004 adds admission tokens, request keys, booking versions, email state,
 Wallet synchronization state, revocable admin sessions and rate limits. It does
 not delete reservations. Migration 0005 inserts six performances without replacing
-existing rows. Old admin cookies no longer grant access; administrators must log
-in again with the configured password. Existing private management URLs remain
+existing rows. The admin page checks for a valid session before showing the login
+form. The default lifetime is 24 hours. An explicit opt-in extends new sessions
+to 30 days. Logout revokes the current session. Existing private management URLs remain
 valid. New QR codes contain an admission token instead of the management URL.
 
 Keep a copy of the prior Pages deployment for application rollback. The schema
@@ -70,7 +74,12 @@ whether a reservation is valid. The Wallet barcode never authorizes management.
 
 ## Checks
 
+Use the committed lockfile and `pnpm-workspace.yaml` together. The deprecated
+Pages adapter declares an older Next.js peer range. Test the packaged worker
+after updates, including the admin redirects, cookies and D1 integration.
+
 ```sh
+pnpm audit
 node --test tests/*.test.mjs
 ./node_modules/.bin/tsc --noEmit --incremental false
 ./node_modules/.bin/eslint src/app/booking src/components/booking src/lib src/app/api src/app/admin/scan

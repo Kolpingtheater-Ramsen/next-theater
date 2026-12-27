@@ -264,6 +264,7 @@ export default function PrivacyPage() {
               <h3 className='font-semibold text-site-50'>Besonderheiten:</h3>
               <ul className='list-disc pl-5 space-y-1 text-sm'>
                 <li>Keine Tracking-Cookies</li>
+                <li>Keine Webanalyse auf privaten Ticketseiten, bei der Vorabreservierung und in der Verwaltung</li>
                 <li>Kein Cross-Site-Tracking</li>
                 <li>Keine Werbe-/Profiling-Dienste</li>
                 <li>Metriken: Seitenaufrufe, Referrer, Gerät/Browser, Land/Region</li>

@@ -1,3 +1,6 @@
+/* Open the private ticket without capturing the reservation form. */
+@view-transition { navigation: none; }
+
 .ticket-flow{--ticket-accent:#ed7629;--ticket-paper:var(--color-site-800);max-width:1080px;margin:0 auto;color:var(--color-site-50)}
 .ticket-flow *{box-sizing:border-box}
 .ticket-production-poster{display:block;width:100%;height:auto;border-radius:10px;border:1px solid var(--color-site-700)}

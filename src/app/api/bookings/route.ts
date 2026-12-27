@@ -2,8 +2,8 @@ import { getRequestContext } from '@cloudflare/next-on-pages'
 import { createBooking, getBookingByRequestKey, getBookedSeatsForPlay, getPlayById } from '@/lib/db'
 import { emailConfig, sendBookingConfirmation } from '@/lib/email'
 import { sendDiscordSeatUpdate } from '@/lib/discord'
-import { isBookingOpen, validSeats } from '@/lib/tickets'
-import { rateLimit, sameOrigin, ticketJson } from '@/lib/ticket-http'
+import { isBookingOpen, scheduleKey, validSeats } from '@/lib/tickets'
+import { readBody, rateLimit, sameOrigin, ticketJson } from '@/lib/ticket-http'
 import { requireAdminAuth } from '@/lib/admin-auth'
 import { isRomeoJuliaPerformance, isWinterReleaseLive } from '@/lib/winter-release'
 
@@ -12,7 +12,7 @@ export async function POST(request: Request) {
   if (!sameOrigin(request)) return ticketJson({ error: 'Ungültige Anfrage.' },403)
   try {
     const { env } = getRequestContext()
-    const body = await request.json() as Record<string,unknown>
+    const body = await readBody(request)
     const { playId, seats, requestKey } = body
     if (typeof playId !== 'string' || typeof body.name !== 'string' || typeof body.email !== 'string' || typeof requestKey !== 'string' || !/^[a-f0-9-]{36}$/.test(requestKey)) {
       return ticketJson({ error: 'Bitte prüfe deine Angaben.' },400)
@@ -33,7 +33,11 @@ export async function POST(request: Request) {
     if (existing) return replay(existing)
     if (!(await rateLimit(env.DB,`book:${request.headers.get('cf-connecting-ip') || 'local'}`,30,900))) return ticketJson({ error: 'Zu viele Anfragen. Bitte versuche es später erneut.' },429)
     const play = await getPlayById(env.DB,playId)
-    if (!play || !isBookingOpen(play)) return ticketJson({ error: 'Diese Vorstellung ist nicht zur Buchung geöffnet.' },409)
+    if (!play || !isBookingOpen(play)) return ticketJson({ error: 'Diese Vorstellung ist nicht zur Buchung geöffnet.', code: 'changed' },409)
+    // Older clients have no schedule key. The database guard still applies.
+    if (body.schedule !== undefined && body.schedule !== scheduleKey(play)) {
+      return ticketJson({ error: 'Die Vorstellung wurde gerade geändert. Bitte wähle den Termin erneut.', code: 'changed' }, 409)
+    }
     if (!validSeats(seats,play.total_seats)) return ticketJson({ error: 'Bitte wähle ein bis fünf verfügbare Sitzplätze.' },400)
     const bookedSeats = await getBookedSeatsForPlay(env.DB,play.id)
     if (seats.some(seat=>bookedSeats.includes(seat))) {
@@ -43,11 +47,12 @@ export async function POST(request: Request) {
       return ticketJson({ error: 'Ein Platz wurde gerade reserviert. Bitte prüfe deine Auswahl.', code:'seat_conflict', bookedSeats },409)
     }
     const id = `booking-${crypto.randomUUID()}`
-    const result = await createBooking(env.DB,{id,playId,name,email,seats,requestKey,admissionToken:crypto.randomUUID()})
+    const result = await createBooking(env.DB,{id,play,name,email,seats,requestKey,admissionToken:crypto.randomUUID()})
     if (!result.success) {
       // Another identical request may have committed while this request was waiting.
       const completed = await getBookingByRequestKey(env.DB,requestKey)
       if (completed) return replay(completed)
+      if (result.error === 'changed') return ticketJson({ error: 'Die Vorstellung wurde gerade geändert. Bitte wähle den Termin erneut.', code: 'changed' }, 409)
       if (result.error === 'duplicate_booking') return ticketJson({ error:'Für diese E-Mail-Adresse gibt es bereits eine Buchung für diesen Termin. Öffne den Ticketlink aus deiner Bestätigung, um Plätze zu ändern.', code:'duplicate_booking' },409)
       if (result.error === 'seat_conflict') return ticketJson({ error:'Ein Platz wurde gerade reserviert. Bitte prüfe deine Auswahl.', code:'seat_conflict', bookedSeats:await getBookedSeatsForPlay(env.DB,play.id) },409)
       return ticketJson({ error:'Die Buchung konnte nicht gespeichert werden. Deine Angaben bleiben erhalten.' },503)

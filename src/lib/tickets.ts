@@ -3,6 +3,7 @@ import type { BookingWithSeats, Play } from '@/types/database'
 export const MAX_SEATS = 5
 export const SEATS_PER_ROW = 10
 export const BLOCKED_SEATS = [0, 9]
+export const MAX_CAPACITY = 26 * SEATS_PER_ROW - BLOCKED_SEATS.length
 export const DEFAULT_VENUE = 'Klosterhof 7, 67305 Ramsen'
 export const DEFAULT_TIMEZONE = 'Europe/Berlin'
 
@@ -18,7 +19,7 @@ export function seatLabel(seat: number) {
 
 export function seatNumbers(capacity: number) {
   return Array.from({ length: capacity + BLOCKED_SEATS.length }, (_, seat) => seat)
-    .filter(seat => !BLOCKED_SEATS.includes(seat))
+    .filter(seat => !BLOCKED_SEATS.includes(seat)).slice(0, capacity)
 }
 
 export function validSeats(value: unknown, capacity: number): value is number[] {
@@ -49,6 +50,11 @@ export function hasStarted(play: Play, now = Date.now()) {
 
 export function isBookingOpen(play: Play, now = Date.now()) {
   return play.published !== 0 && play.booking_open !== 0 && !hasStarted(play, now)
+}
+
+// Only the details a guest chose. Changing seat availability is expected.
+export function scheduleKey(play: Play) {
+  return JSON.stringify([play.title, play.date, play.time, play.display_date, play.total_seats])
 }
 
 export function formatDay(date: string, long = false) {

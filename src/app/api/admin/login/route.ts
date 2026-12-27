@@ -1,69 +1,38 @@
-import { NextRequest, NextResponse } from 'next/server'
-import { verifyAdminPassword, generateAdminToken } from '@/lib/admin-auth'
-import { sameOrigin, rateLimit } from '@/lib/ticket-http'
 import { getRequestContext } from '@cloudflare/next-on-pages'
+import { verifyAdminPassword, createAdminSession } from '@/lib/admin-auth'
+import { readBody, sameOrigin, rateLimit, ticketJson } from '@/lib/ticket-http'
 
-/**
- * POST /api/admin/login
- * Authenticates admin user and returns token
- */
 export const runtime = 'edge'
 
-export async function POST(request: NextRequest) {
+export async function POST(request: Request) {
   try {
-    const body = await request.json() as { password?: string }
-    const { password } = body
-    
-    if (!sameOrigin(request)) return NextResponse.json({ error: 'Ungültige Anfrage' }, { status: 403 })
+    if (!sameOrigin(request)) return ticketJson({ success: false, error: 'Ungültige Anfrage.' }, 403)
+    const { password, remember } = await readBody(request)
     if (typeof password !== 'string' || password.length > 256 || !password) {
-      return NextResponse.json(
-        { success: false, error: 'Bitte das Passwort eingeben.' },
-        { status: 400 }
-      )
+      return ticketJson({ success: false, error: 'Bitte das Passwort eingeben.' }, 400)
     }
-    
-    // Get admin password hash from environment
+
     const { env } = getRequestContext()
-    const adminPasswordHash = env.ADMIN_PASSWORD_HASH
-    if (!adminPasswordHash) return NextResponse.json({ error: 'Admin-Zugang nicht eingerichtet' }, { status: 503 })
+    if (!env.ADMIN_PASSWORD_HASH) return ticketJson({ success: false, error: 'Admin-Zugang nicht eingerichtet.' }, 503)
     if (!(await rateLimit(env.DB, `login:${request.headers.get('cf-connecting-ip') || 'local'}`, 10, 900))) {
-      return NextResponse.json({ error: 'Zu viele Versuche. Bitte in 15 Minuten erneut versuchen.' }, { status: 429 })
+      return ticketJson({ success: false, error: 'Zu viele Versuche. Bitte in 15 Minuten erneut versuchen.' }, 429)
     }
-    
-    // Verify password
-    const isValid = await verifyAdminPassword(password, adminPasswordHash)
-    
-    if (!isValid) {
-      return NextResponse.json(
-        { success: false, error: 'Das Passwort ist nicht korrekt.' },
-        { status: 401 }
-      )
+    if (!(await verifyAdminPassword(password, env.ADMIN_PASSWORD_HASH))) {
+      return ticketJson({ success: false, error: 'Das Passwort ist nicht korrekt.' }, 401)
     }
-    
-    // Generate token
-    const token = await generateAdminToken(env.DB)
-    
-    // Set cookie
-    const response = NextResponse.json({
-      success: true,
-      message: 'Angemeldet'
-    }, { headers: { 'Cache-Control': 'private, no-store' } })
-    
+
+    const { token, maxAge } = await createAdminSession(env.DB, remember === true)
+    const response = ticketJson({ success: true, message: 'Angemeldet' })
     response.cookies.set('admin-token', token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
       path: '/',
-      maxAge: 24 * 60 * 60 // 24 hours
+      maxAge,
     })
-    
     return response
-  } catch (error) {
-    console.error('Admin login error:', error)
-    return NextResponse.json(
-      { success: false, error: 'Anmeldung fehlgeschlagen.' },
-      { status: 500 }
-    )
+  } catch {
+    console.error('Admin login failed')
+    return ticketJson({ success: false, error: 'Anmeldung fehlgeschlagen.' }, 503)
   }
 }
-

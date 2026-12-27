@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { usePathname, useRouter } from 'next/navigation'
+import { usePathname } from 'next/navigation'
 import { useState } from 'react'
 
 // Each area has its own colour, so you see at a glance where you are.
@@ -14,7 +14,6 @@ const pages = [
 
 export default function AdminNavigation() {
   const pathname = usePathname()
-  const router = useRouter()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   if (pathname === '/admin') return null
@@ -25,8 +24,7 @@ export default function AdminNavigation() {
     try {
       const response = await fetch('/api/admin/logout', { method: 'POST', credentials: 'include' })
       if (!response.ok) throw new Error('logout')
-      router.replace('/admin')
-      router.refresh()
+      window.location.replace('/admin')
     } catch {
       setError('Abmelden fehlgeschlagen. Bitte erneut versuchen.')
     } finally { setBusy(false) }

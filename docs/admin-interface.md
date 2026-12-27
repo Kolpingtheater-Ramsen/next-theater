@@ -2,6 +2,8 @@
 
 Die Verwaltung beginnt unter `/admin`. Die vier Seiten sind Einlass, Buchungen, Statistik und Termine.
 
+Mit einer gültigen Sitzung öffnet `/admin` direkt die Buchungen. Die Anmeldung gilt 24 Stunden, auf Wunsch 30 Tage im selben Browser. Auf gemeinsam genutzten Geräten die Option für 30 Tage ausgeschaltet lassen und nach dem Einsatz abmelden. „Abmelden“ beendet die Sitzung dieses Browsers sofort.
+
 ## Einlass
 
 - Die gerade passende Vorstellung ist vorausgewählt: bis 75 Minuten nach Beginn die laufende, danach die nächste. Von Hand lässt sich jede wählen, auch eine bereits begonnene.

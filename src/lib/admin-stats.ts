@@ -1,6 +1,6 @@
 import type { D1Database } from '@/types/env'
 import { databaseTime } from './admin-guests'
-import { BLOCKED_SEATS, performanceStart, SEATS_PER_ROW } from './tickets'
+import { performanceStart, seatNumbers, SEATS_PER_ROW } from './tickets'
 
 export type StatsPlay = { id: string; display_date: string; date: string; time: string; timezone: string | null; total_seats: number }
 export type StatsBooking = {
@@ -162,12 +162,12 @@ export function summarize({ plays, bookings }: StatsData, playId = 'all', now = 
   // How often each chair is taken across the performances in view.
   const seatUse = new Map<number, number>()
   for (const booking of active) for (const seat of booking.seats) seatUse.set(seat, (seatUse.get(seat) || 0) + 1)
-  const positions = Math.max(0, ...scope.map(play => play.total_seats + BLOCKED_SEATS.length))
+  const layouts = scope.map(play => new Set(seatNumbers(play.total_seats)))
+  const positions = Math.max(-1, ...layouts.map(layout => Math.max(-1, ...layout))) + 1
   const rows = Array.from({ length: Math.ceil(positions / SEATS_PER_ROW) }, (_, row) => {
     let taken = 0, available = 0
     for (let seat = row * SEATS_PER_ROW; seat < (row + 1) * SEATS_PER_ROW; seat++) {
-      if (BLOCKED_SEATS.includes(seat)) continue
-      available += scope.filter(play => seat < play.total_seats + BLOCKED_SEATS.length).length
+      available += layouts.filter(layout => layout.has(seat)).length
       taken += seatUse.get(seat) || 0
     }
     return { row: String.fromCharCode(65 + row), taken, available, share: ratio(taken, available) }

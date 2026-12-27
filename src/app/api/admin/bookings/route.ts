@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getRequestContext } from '@cloudflare/next-on-pages'
 import { requireAdminAuth } from '@/lib/admin-auth'
 import type { BookingWithSeats } from '@/types/database'
-import { admittedSeats } from '@/lib/tickets'
+import { admittedSeats, seatLabel } from '@/lib/tickets'
+import { ticketJson } from '@/lib/ticket-http'
 
-const TOTAL_SEATS_PER_ROW = 10
 const CSV_HEADERS = [
   'Buchung ID',
   'Name',
@@ -17,18 +17,12 @@ const CSV_HEADERS = [
   'Eingelassene Plätze'
 ]
 
-const getSeatLabel = (seatNumber: number): string => {
-  const row = Math.floor(seatNumber / TOTAL_SEATS_PER_ROW)
-  const seatInRow = seatNumber % TOTAL_SEATS_PER_ROW
-  return `${String.fromCharCode(65 + row)}${seatInRow + 1}`
-}
-
 const formatSeatsForCsv = (seats: number[]) => {
   if (!seats || seats.length === 0) return ''
   return seats
     .slice()
     .sort((a, b) => a - b)
-    .map(getSeatLabel)
+    .map(seatLabel)
     .join(' ')
 }
 
@@ -42,8 +36,10 @@ const normalizeForFilename = (value: string) => {
 }
 
 const escapeCsvValue = (value: string) => {
-  const needsEscaping = /[",\n]/.test(value)
-  const sanitized = value.replace(/"/g, '""')
+  // Spreadsheet programs should import guest-provided cells as plain text.
+  const text = /^\s*[=+@-]/.test(value) ? "'" + value : value
+  const needsEscaping = /[",\r\n]/.test(text)
+  const sanitized = text.replace(/"/g, '""')
   return needsEscaping ? `"${sanitized}"` : sanitized
 }
 
@@ -85,12 +81,8 @@ export const runtime = 'edge'
 
 export async function GET(request: NextRequest) {
   try {
-    // Check authentication
     if (!(await requireAdminAuth(request))) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized' },
-        { status: 401 }
-      )
+      return ticketJson({ success: false, error: 'Bitte melde dich an.' }, 401)
     }
     
     const { searchParams } = new URL(request.url)
@@ -113,13 +105,6 @@ export async function GET(request: NextRequest) {
     // Get D1 database
     const { env } = getRequestContext()
     const db = env.DB
-    
-    if (!db) {
-      return NextResponse.json(
-        { success: false, error: 'Database not available' },
-        { status: 500 }
-      )
-    }
     
     let query: string
     let params: string[]
@@ -201,21 +186,14 @@ export async function GET(request: NextRequest) {
       return createCsvResponse(bookings, suffix)
     }
 
-    return NextResponse.json({
+    return ticketJson({
       success: true,
       bookings,
       total: bookings.length
-    }, { headers: { 'Cache-Control': 'private, no-store' } })
-  } catch (error) {
-    console.error('Error fetching admin bookings:', error)
-    return NextResponse.json(
-      { 
-        success: false,
-        error: 'Failed to fetch bookings',
-        details: error instanceof Error ? error.message : 'Unknown error'
-      },
-      { status: 500 }
-    )
+    })
+  } catch {
+    console.error('Admin booking list unavailable')
+    return ticketJson({ success: false, error: 'Die Buchungen konnten nicht geladen werden.' }, 503)
   }
 }
 

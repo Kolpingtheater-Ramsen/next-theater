@@ -7,14 +7,16 @@ export async function verifyAdminPassword(password: string, expectedHash?: strin
   return (await digest(password)) === expectedHash
 }
 
-export async function generateAdminToken(db: D1Database) {
+export async function createAdminSession(db: D1Database, remember: boolean) {
+  const maxAge = (remember ? 30 : 1) * 24 * 60 * 60
+  const now = Date.now()
   const token = `${crypto.randomUUID()}${crypto.randomUUID()}`
   await db.batch([
-    db.prepare('DELETE FROM admin_sessions WHERE expires_at <= ?').bind(Date.now()),
+    db.prepare('DELETE FROM admin_sessions WHERE expires_at <= ?').bind(now),
     db.prepare('INSERT INTO admin_sessions (token_hash, expires_at) VALUES (?, ?)')
-      .bind(await digest(token), Date.now() + 86400000),
+      .bind(await digest(token), now + maxAge * 1000),
   ])
-  return token
+  return { token, maxAge }
 }
 
 export function extractAdminToken(request: Request): string | null {

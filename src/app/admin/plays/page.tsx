@@ -4,6 +4,7 @@ import { useState } from 'react'
 import AdminSheet from '@/components/admin/AdminSheet'
 import { useAdminData, type AdminPlay } from '@/components/admin/useAdminData'
 import { guestCounts, performanceColor } from '@/lib/admin-guests'
+import { MAX_CAPACITY } from '@/lib/tickets'
 
 type Form = { id: string | null; title: string; date: string; time: string; total_seats: string }
 const empty: Form = { id: null, title: '', date: '', time: '', total_seats: '78' }
@@ -100,7 +101,7 @@ export default function PerformancesPage() {
             {field('title', 'Titel', { type: 'text', maxLength: 120 })}
             {field('date', 'Datum', { type: 'date' })}
             {field('time', 'Uhrzeit', { type: 'time' })}
-            {field('total_seats', 'Plätze', { type: 'number', min: 1, max: 258, inputMode: 'numeric' })}
+            {field('total_seats', 'Plätze', { type: 'number', min: 1, max: MAX_CAPACITY, inputMode: 'numeric' })}
             {failure && <p role='alert' className='admin-error'>{failure}</p>}
             <button type='submit' className='admin-button admin-button-primary admin-button-block' disabled={busy}>{busy ? 'Speichert …' : 'Speichern'}</button>
           </form>

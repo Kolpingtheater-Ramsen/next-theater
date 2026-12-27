@@ -79,16 +79,23 @@ export function bookingFailure(error: unknown): BookingFailure {
 }
 
 export async function createBooking(db: D1Database, data: {
-  id: string; playId: string; name: string; email: string; seats: number[]; requestKey: string; admissionToken: string
+  id: string; play: Play; name: string; email: string; seats: number[]; requestKey: string; admissionToken: string
 }): Promise<{ success: boolean; error?: BookingFailure }> {
+  const { play } = data
   try {
-    await db.batch([
+    // Recheck the schedule and capacity when acquiring the seats. An admin
+    // may have moved or removed an empty performance since validation.
+    const [insert] = await db.batch([
       db.prepare(`INSERT INTO bookings (id,play_id,name,email,status,admission_token,request_key,email_status)
-        VALUES (?,?,?,?,'confirmed',?,?,'pending')`)
-        .bind(data.id, data.playId, data.name, data.email, data.admissionToken, data.requestKey),
-      ...data.seats.map(seat => db.prepare('INSERT INTO booked_seats (booking_id,play_id,seat_number) VALUES (?,?,?)').bind(data.id,data.playId,seat)),
+        SELECT ?,id,?,?,'confirmed',?,?,'pending' FROM plays
+        WHERE id = ? AND published = 1 AND booking_open = 1 AND title = ? AND date = ?
+          AND time = ? AND display_date = ? AND total_seats = ?`)
+        .bind(data.id, data.name, data.email, data.admissionToken, data.requestKey,
+          play.id, play.title, play.date, play.time, play.display_date, play.total_seats),
+      ...data.seats.map(seat => db.prepare(`INSERT INTO booked_seats (booking_id,play_id,seat_number)
+        SELECT id,play_id,? FROM bookings WHERE id = ? AND request_key = ?`).bind(seat, data.id, data.requestKey)),
     ])
-    return { success: true }
+    return insert.meta.changes ? { success: true } : { success: false, error: 'changed' }
   } catch (error) { return { success: false, error: bookingFailure(error) } }
 }
 

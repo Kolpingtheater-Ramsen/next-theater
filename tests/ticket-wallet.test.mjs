@@ -50,6 +50,9 @@ test('Wallet JWT signatures verify with the public key', async () => {
 })
 test('seat layout contains exactly the configured capacity and blocks the front corners', () => {
   assert.equal(tickets.seatNumbers(68).length, 68)
+  for (let capacity = 1; capacity <= tickets.MAX_CAPACITY; capacity++) {
+    assert.equal(tickets.seatNumbers(capacity).length, capacity)
+  }
   assert.equal(tickets.validSeats([0], 68), false)
   assert.equal(tickets.validSeats([9], 68), false)
   assert.equal(tickets.validSeats([1, 1], 68), false)
@@ -59,6 +62,8 @@ test('seat layout contains exactly the configured capacity and blocks the front 
 const keys = await webcrypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify'])
 const der = await webcrypto.subtle.exportKey('pkcs8', keys.privateKey)
 function walletFixture(t) {
+  // Keep the mock issuance before curtain time, even after the 2026 season.
+  t.mock.method(Date, 'now', () => Date.parse('2026-12-27T15:00:00Z'))
   const { sqlite, db } = localD1()
   t.after(() => sqlite.close())
   sqlite.prepare('INSERT INTO plays (id,title,date,time,display_date,total_seats) VALUES (?,?,?,?,?,?)')

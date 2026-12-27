@@ -30,13 +30,14 @@ Verfügbare Plätze: ${availableSeatCount}`
     const response = await fetch(webhookUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ content }),
+      body: JSON.stringify({ content, allowed_mentions: { parse: [] } }),
+      signal: AbortSignal.timeout(8000),
     })
 
     if (!response.ok) {
-      console.error('Failed to send Discord notification', response.status, await response.text())
+      console.error('Failed to send Discord notification', response.status)
     }
-  } catch (error) {
-    console.error('Error sending Discord notification:', error)
+  } catch {
+    console.error('Error sending Discord notification')
   }
 }
