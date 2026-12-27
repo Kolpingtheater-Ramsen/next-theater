@@ -151,8 +151,8 @@ above; no Android device was connected for the 21 September check.
 The existing ticket implementation needed no source changes. The activation
 build and Pages packaging pass, as do TypeScript and all 19 focused Wallet and
 retention tests. Keep all credentials in the existing encrypted secret stores.
-To disable issuance again, set `GOOGLE_WALLET_ENABLED=false` on Pages and the
-worker and redeploy Pages. This preserves bookings and the retention schedule.
+To disable issuance again, set `GOOGLE_WALLET_ENABLED=false` on both
+`next-theater` and `next-theater-wallet-sync`. This preserves bookings and the retention schedule.
 
 ## Availability and data retention (19 September 2026)
 
@@ -196,9 +196,9 @@ node scripts/configure-google-wallet.mjs /private/path/service-account.json --is
 ```
 
 After Wrangler authentication, `--configure` checks migration 0007, deploys the
-retry worker, installs settings on the worker and Pages, and explicitly leaves
+retry worker, installs settings on both Workers, and explicitly leaves
 Wallet disabled. The helper passes secrets through stdin and prints no key or
-token. Redeploy Pages to apply changed secrets. Keep the original credential in
+token. Keep the original credential in
 a secure local store, never in Git or chat.
 
 ## Verification

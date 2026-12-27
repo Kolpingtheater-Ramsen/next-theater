@@ -1,13 +1,15 @@
-# Kolping-Open-Air-Theater Ramsen – Website
+# Kolpingtheater Ramsen
 
-Modern, content-driven website for the Kolping-Open-Air-Theater Ramsen, built with Next.js App Router and Tailwind CSS. It features a home poster/hero, About page with timeline and group photo, Team pages with actor and tech profiles, and a performant Gallery with per‑show masonry and a lightbox.
+The website, ticket desk and admission scanner run on the `next-theater`
+Cloudflare Worker. [Deployment and rollback](docs/workers.md) explains the
+production route, the separate Wallet worker and the test environment.
 
 ### Tech stack
 
-- Next.js 15 (App Router, edge OG image route)
-- TypeScript, React Server/Client Components
-- Tailwind CSS with CSS variables for theme tokens
-- Next Image optimization
+- Next.js 16 App Router, Turbopack and OpenNext for Cloudflare
+- TypeScript, React server and client components, Tailwind CSS
+- Cloudflare D1 for reservations, seats and revocable sessions
+- Workers Static Assets for public images, immutable bundles and prerendered pages
 
 ### Key features
 
@@ -26,20 +28,25 @@ Modern, content-driven website for the Kolping-Open-Air-Theater Ramsen, built wi
   - QR code tickets for event check-in
   - Calendar integration (iOS, Android, Desktop)
   - Print-optimized ticket view with dark theme support
-  - Local storage-based booking management
+  - Personal ticket links, seating maps and admission by individual seat
+  - Admin login for 24 hours, with an optional 30-day session
 - Theme toggle (dark/light) with `[data-theme]` tokens and light‑mode overrides
 
 ### Prerequisites
 
-- Node.js 24 LTS (see `.node-version`) and pnpm
+- Node.js 24 (see `.node-version`) and pnpm 11 (see `package.json`)
 
 ### Local development
 
 ```bash
-pnpm i
+pnpm install --frozen-lockfile
+pnpm exec wrangler d1 migrations apply DB --local
 pnpm dev
-# open http://localhost:3000
 ```
+
+Open http://localhost:3000. Use a fresh local D1 database on first setup.
+The `.dev.vars.example` file explains how to set a local admin password.
+Keep real mail, Discord and Wallet credentials out of local tests.
 
 ### Project structure
 
@@ -70,41 +77,17 @@ Semantic tokens (`--color-site-*`, `--color-kolping-*`) are defined in `src/app/
 - Full size: `public/img/gallery_full/<hash>/Bild_n.jpg`
 - Metadata: `src/data/images.json` per show with `{ width, height, alt, index }`
 
-### Calendar Integration
+### Calendar
 
-The booking system includes calendar integration for easy event management:
+Guests can download their ticket date as an ICS file for a calendar app.
+The event time uses the venue's time zone.
 
-**Features:**
-- **Platform Detection**: Automatically detects iOS, Android, or Desktop
-- **Calendar File Generation**: Creates ICS files compatible with all major calendar apps
-- **Universal Support**: Works with Apple Calendar, Google Calendar, Outlook, and others
-- **Event Details**: Includes date, time, location, seat assignments, and booking ID
-- **Reminders**: Automatically adds 2-hour reminder before event
-- **Offline Access**: Once added to calendar, works without internet
+### Build and release
 
-**User Experience:**
-- iOS users: Download opens directly in Apple Calendar
-- Android users: Download opens in Google Calendar or default calendar app  
-- Desktop users: Downloads ICS file for any calendar application
-- Events appear on lock screens and in notification centers
-- No setup or configuration required
-
-### Deployment
-
-Build and start:
-
-```bash
-pnpm build
-pnpm start
-```
-
-Or deploy to any Node host/edge platform supporting Next.js.
-
-### Scripts
-
-- `pnpm dev` – start dev server
-- `pnpm build` – create production build
-- `pnpm start` – run production server
+- `pnpm run worker:verify` runs lint, unit tests, the production build and isolated Worker tests.
+- `pnpm start` serves the built Worker with local bindings on port 3000.
+- `pnpm preview` rebuilds and opens Wrangler's local preview.
+- Workers Builds publishes verified commits on `main`. See [the runbook](docs/workers.md) for manual releases and rollback.
 
 ### License
 

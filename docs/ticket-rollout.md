@@ -25,7 +25,7 @@ branch that automatically deploys to production:
    Check for `0008_romeo_julia_updates.sql` (schedule change) and
    `0009_seat_admission.sql` (column `booked_seats.checked_in_at`) before
    deploying per-seat admission. The session lifetime option requires no new columns.
-4. Deploy the tested Pages build, then check `/booking` and `/api/plays` on the
+4. Deploy the [tested web Worker](workers.md), then check `/booking` and `/api/plays` on the
    production domain. Do not create real reservations as an automated smoke test.
 
 Migration 0004 adds admission tokens, request keys, booking versions, email state,
@@ -36,7 +36,7 @@ form. The default lifetime is 24 hours. An explicit opt-in extends new sessions
 to 30 days. Logout revokes the current session. Existing private management URLs remain
 valid. New QR codes contain an admission token instead of the management URL.
 
-Keep a copy of the prior Pages deployment for application rollback. The schema
+Retain the previous Worker version for application rollback. The schema
 additions can remain in place; do not remove columns or reservations to roll back
 the UI. Reverting to the old application would also restore its old authentication
 and ticket behavior, so prefer correcting the new deployment where possible.
@@ -44,12 +44,12 @@ and ticket behavior, so prefer correcting the new deployment where possible.
 ## Google Wallet
 
 Public Wallet issuance was activated on 21 September 2026 after Google's approval
-email and console verification. Both production Pages and the retry worker have
+email and console verification. Both the production web Worker and the retry Worker have
 the enabled setting. Existing confirmed tickets now show the Wallet button; see
 [the activation record](seat-policy-and-wallet.md#public-activation-21-september-2026)
 for deployment identifiers and the exact verification scope.
 
-Wallet stays hidden unless all four settings are configured on Pages:
+Wallet stays hidden unless all four settings are configured on the web Worker.
 
 - `GOOGLE_WALLET_ENABLED=true`
 - `GOOGLE_WALLET_ISSUER_ID`
@@ -75,28 +75,17 @@ whether a reservation is valid. The Wallet barcode never authorizes management.
 ## Checks
 
 Use Node.js 24 from `.node-version`, the committed lockfile and
-`pnpm-workspace.yaml` together. The deprecated
-Pages adapter declares an older Next.js peer range. Test the packaged worker
-after updates, including the admin redirects, cookies and D1 integration.
+`pnpm-workspace.yaml` together. The verification command builds the real Worker,
+runs it on a loopback port and applies the SQL files to an isolated local
+database. Its generated admin password and database are discarded at the end.
+The app has no delivery credentials during this test.
 
 ```sh
+pnpm install --frozen-lockfile
 pnpm audit
-node --test tests/*.test.mjs
-./node_modules/.bin/tsc --noEmit --incremental false
-./node_modules/.bin/eslint src/app/booking src/components/booking src/lib src/app/api src/app/admin/scan
-./node_modules/.bin/next build
-./node_modules/.bin/next-on-pages
-./node_modules/.bin/wrangler deploy --dry-run --config wrangler.wallet.toml
-```
-
-The integration suite requires an isolated local D1 database with all migrations,
-a synthetic `ADMIN_PASSWORD_HASH` for `local-ticket-test-only`, and no mail,
-Discord or Wallet credentials. It rejects a non-loopback target URL and creates
-synthetic test performances and reservations. Run it against either local Next
-development or the packaged Pages worker:
-
-```sh
-TICKET_TEST_URL=http://localhost:3098 node --test tests/ticket-flow.integration.mjs
+pnpm run worker:verify
+pnpm exec wrangler deploy --dry-run
+pnpm exec wrangler deploy --dry-run --config wrangler.wallet.toml
 ```
 
 Coverage includes booking and edit validation, seat and email races, simultaneous

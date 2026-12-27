@@ -30,7 +30,7 @@ Mit einer gültigen Sitzung öffnet `/admin` direkt die Buchungen. Die Anmeldung
 
 ## Zugang ändern
 
-Das Passwort gehört weder in den Quelltext noch in diese Dokumentation. Der SHA-256-Prüfwert liegt als verschlüsseltes Pages-Secret `ADMIN_PASSWORD_HASH` vor. Nach einer Änderung des Secrets muss Pages neu bereitgestellt werden. Anschließend die bestehenden Einträge in `admin_sessions` löschen, damit auch ältere Anmeldungen ungültig werden. Die neue Anmeldung, die Ablehnung des vorherigen Passworts und die Abmeldung auf der Produktionsdomain prüfen.
+Das Passwort gehört weder in den Quelltext noch in diese Dokumentation. Der SHA-256-Prüfwert liegt als verschlüsseltes Secret `ADMIN_PASSWORD_HASH` des Workers `next-theater` vor. Bei einem Passwortwechsel auch die [Rückfallversion](workers.md) berücksichtigen. Anschließend die bestehenden Einträge in `admin_sessions` löschen, damit auch ältere Anmeldungen ungültig werden. Die neue Anmeldung, die Ablehnung des vorherigen Passworts und die Abmeldung auf der Produktionsdomain prüfen.
 
 ## Prüfung
 
