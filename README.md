@@ -48,6 +48,19 @@ Open http://localhost:3000. Use a fresh local D1 database on first setup.
 The `.dev.vars.example` file explains how to set a local admin password.
 Keep real mail, Discord and Wallet credentials out of local tests.
 
+The optional Docker image runs a local Wrangler preview with a local D1 database.
+Publish it on loopback only. Data is temporary when the container is removed.
+
+```sh
+docker build -t next-theater-preview .
+docker run --rm --init -p 127.0.0.1:3000:3000 next-theater-preview
+```
+
+The build excludes `.dev.vars`, local databases and exports. To test the admin
+login in Docker, create a local-only `.dev.vars` with a test password hash and
+add `--mount "type=bind,source=$PWD/.dev.vars,target=/app/.dev.vars,readonly"`
+before the image name.
+
 ### Project structure
 
 - `src/app/`
