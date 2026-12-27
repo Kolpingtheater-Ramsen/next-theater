@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import { QRCodeSVG } from 'qrcode.react'
 import ConfirmDialog from '@/components/booking/ConfirmDialog'
+import TicketSeatMap from '@/components/booking/TicketSeatMap'
 import TicketSupportNotice from '@/components/booking/TicketSupportNotice'
 import { admissionCode, DEFAULT_VENUE, formatDay, hasStarted, seatLabel, ticketCalendar } from '@/lib/tickets'
 import type { BookingWithSeats } from '@/types/database'
@@ -87,6 +88,7 @@ export default function BookingViewPage() {
         <div className='ticket-stub-details'><dl><div><dt>Vorstellung</dt><dd>{formatDay(play.date, true)}<br/><strong>{play.time} Uhr</strong>{play.duration_minutes ? ` · ca. ${play.duration_minutes} Minuten` : ''}</dd></div><div><dt>Spielort</dt><dd>{play.venue || DEFAULT_VENUE}</dd></div><div><dt>Reserviert für</dt><dd>{booking.name}</dd></div><div><dt>Deine Plätze</dt><dd><div className='ticket-chips'>{booking.seats.length ? booking.seats.map(seat => <span className='ticket-chip' key={seat}>{seatLabel(seat)}</span>) : 'Keine reservierten Plätze'}</div></dd></div></dl></div>
         <div className='ticket-stub-qr'>{valid && booking.admission_token ? <><div className='ticket-qr'><QRCodeSVG value={admissionCode(booking.admission_token)} size={200} level='M' title='QR-Code für den Einlass'/></div><p>Am Einlass vorzeigen.<br/>Gilt für alle {booking.seats.length} {booking.seats.length === 1 ? 'reservierten Platz' : 'reservierten Plätze'}.</p></> : <p>{booking.status === 'cancelled' ? 'Dieses Ticket ist nicht mehr gültig.' : booking.status === 'checked_in' ? 'Viel Freude bei der Vorstellung!' : 'Bitte wende dich an das Team am Einlass.'}</p>}</div>
       </div>
+      {booking.status !== 'cancelled' && <TicketSeatMap capacity={play.total_seats} seats={booking.seats} />}
     </article>
     <div className='ticket-no-print'>
       {valid && <>
