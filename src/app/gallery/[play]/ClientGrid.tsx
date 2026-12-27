@@ -1,7 +1,7 @@
 'use client'
 
 import GalleryImage from '@/components/ProgressiveImage'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Lightbox } from './Lightbox'
 import { decodeHtmlEntities } from '@/lib/html'
@@ -23,14 +23,6 @@ type PhotoMeta = {
 // grid card ends up in the view-transition overlay layer (the active morph
 // would otherwise render behind later-sourced cards).
 const MORPH_NAME = 'gallery-morph'
-
-type ViewTransitionDoc = Document & {
-  startViewTransition?: (cb: () => void) => {
-    finished?: Promise<unknown>
-    updateCallbackDone?: Promise<unknown>
-    ready?: Promise<unknown>
-  } | void
-}
 
 // Theatrical photo card component
 function PhotoCard({
@@ -115,73 +107,46 @@ export default function ClientGrid({
   // MORPH_NAME at a time — or zero when idle.
   const [morphIndex, setMorphIndex] = useState<number | null>(null)
 
-  const handleOpen = (i: number) => {
-    const doc = document as ViewTransitionDoc
-    if (!doc.startViewTransition) {
-      setOpenIndex(i)
+  const active = useRef<ViewTransition | null>(null)
+
+  function transition(change: () => void, card: number | null, direction?: 'prev' | 'next') {
+    if (!document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      change()
       return
     }
-    // Make sure no stale slide direction leaks into the open morph.
-    document.documentElement.removeAttribute('data-slide')
-    // 1) Name the source card synchronously so the OLD snapshot has it.
-    flushSync(() => setMorphIndex(i))
-    // 2) Start the transition; inside, flip openIndex so the lightbox mounts
-    //    and the source card loses the name (openIndex === index guard below).
-    const t = doc.startViewTransition(() => {
-      flushSync(() => setOpenIndex(i))
-    })
-    // 3) After the browser is done animating, clear the marker.
-    const done =
-      (t && typeof t === 'object' && 'finished' in t && t.finished) || null
-    if (done) done.finally(() => setMorphIndex(null))
-    else setMorphIndex(null)
-  }
 
-  const handleClose = () => {
-    const doc = document as ViewTransitionDoc
-    const current = openIndex
-    if (!doc.startViewTransition || current === null) {
-      setOpenIndex(null)
-      return
+    const root = document.documentElement
+    if (direction) root.setAttribute('data-slide', direction)
+    else root.removeAttribute('data-slide')
+    // Capture the thumbnail before opening, or name its destination when closing.
+    flushSync(() => setMorphIndex(card))
+    const effect = document.startViewTransition(() => flushSync(change))
+    active.current = effect
+    // A faster key press can skip an animation. The state change still runs.
+    void effect.ready.catch(() => {})
+    const clear = () => {
+      if (active.current !== effect) return
+      active.current = null
+      root.removeAttribute('data-slide')
+      setMorphIndex(null)
     }
-    document.documentElement.removeAttribute('data-slide')
-    // 1) Mark the destination card so it can reclaim the name in the NEW snap
-    //    (the card currently has no name because openIndex === index).
-    flushSync(() => setMorphIndex(current))
-    const t = doc.startViewTransition(() => {
-      flushSync(() => setOpenIndex(null))
+    void effect.finished.then(clear, (error) => {
+      clear()
+      reportError(error)
     })
-    const done =
-      (t && typeof t === 'object' && 'finished' in t && t.finished) || null
-    if (done) done.finally(() => setMorphIndex(null))
-    else setMorphIndex(null)
   }
 
+  const handleOpen = (i: number) => transition(() => setOpenIndex(i), i)
+  const handleClose = () => transition(() => setOpenIndex(null), openIndex)
   const navigate = (direction: 'prev' | 'next') => {
-    const doc = document as ViewTransitionDoc
-    const step = () => {
+    transition(() => {
       setOpenIndex((i) => {
         if (i === null) return i
         return direction === 'next'
           ? (i + 1) % metas.length
           : (i - 1 + metas.length) % metas.length
       })
-    }
-    if (!doc.startViewTransition) {
-      step()
-      return
-    }
-    // Signal direction to the CSS so ::view-transition-old/new get the right
-    // slide keyframes. Cleared after the transition finishes.
-    document.documentElement.setAttribute('data-slide', direction)
-    const t = doc.startViewTransition(() => flushSync(step))
-    const done =
-      (t && typeof t === 'object' && 'finished' in t && t.finished) || null
-    const clear = () => {
-      document.documentElement.removeAttribute('data-slide')
-    }
-    if (done) done.finally(clear)
-    else clear()
+    }, null, direction)
   }
   const handlePrev = () => navigate('prev')
   const handleNext = () => navigate('next')
@@ -199,7 +164,7 @@ export default function ClientGrid({
             // Only the morph-source card carries the name — and only when
             // the lightbox is NOT currently showing it (to avoid duplicate
             // names during the transition commit).
-            isNamed={morphIndex === i && openIndex !== i}
+            isNamed={morphIndex === i && openIndex === null}
             onClick={() => handleOpen(i)}
           />
         ))}

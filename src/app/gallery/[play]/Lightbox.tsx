@@ -236,7 +236,10 @@ export function Lightbox({
           <button
             aria-label='Schließen'
             className='group inline-flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-full border border-white/15 bg-black/60 backdrop-blur-sm text-white/80 hover:text-kolping-400 hover:border-kolping-400/40 hover:bg-black/80 transition-all'
-            onClick={handleClose}
+            onClick={(event) => {
+              event.stopPropagation()
+              handleClose()
+            }}
           >
             <svg className='w-4 h-4 sm:w-5 sm:h-5' fill='none' viewBox='0 0 24 24' stroke='currentColor' strokeWidth={1.8}>
               <path strokeLinecap='round' strokeLinejoin='round' d='M6 18L18 6M6 6l12 12' />
