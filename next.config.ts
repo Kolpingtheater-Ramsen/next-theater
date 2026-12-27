@@ -7,6 +7,21 @@ const nextConfig: NextConfig = {
     config.resolve.alias['@react-email/render'] = false
     return config
   },
+  async headers() {
+    const headers = [
+      { key: 'Cache-Control', value: 'private, no-store, no-transform' },
+      { key: 'Referrer-Policy', value: 'no-referrer' },
+      { key: 'X-Content-Type-Options', value: 'nosniff' },
+      { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+    ]
+    if (process.env.NODE_ENV === 'production') {
+      headers.push({
+        key: 'Content-Security-Policy',
+        value: "script-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'",
+      })
+    }
+    return ['/admin/:path*', '/booking/view/:path*', '/booking/vorab'].map(source => ({ source, headers }))
+  },
   async redirects() {
     return [
       { source: '/engagementpreis-2026', destination: '/', permanent: true },
