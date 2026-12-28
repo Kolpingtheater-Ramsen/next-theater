@@ -13,6 +13,7 @@ Mit einer gültigen Sitzung öffnet `/admin` direkt die Buchungen. Die Anmeldung
 - Das Ticket bleibt für die übrigen Gäste verwendbar. Teilweise eingelassene Gruppen erscheinen unter „Offen“ und „Da“. „Einlass korrigieren“ nimmt die ausgewählten Eintritte zurück. Erst wenn alle Eintritte zurückgenommen sind, kann die Buchung vor Vorstellungsbeginn wieder geändert oder storniert werden.
 - Die Liste aktualisiert sich alle zehn Sekunden. Unter „Da“ stehen die zuletzt Eingelassenen oben.
 - Die Kamera startet erst nach Klick auf „QR scannen“. Ein eingefügter Ticketlink oder `KTR1:`-Code im Suchfeld öffnet ebenfalls das Ticket. Ein Scan checkt nie selbst ein; bei falscher Vorstellung ist ein zweiter, ausdrücklich benannter Klick nötig.
+- Ein kurzer Doppelton bestätigt, dass die Kamera den QR-Code gelesen hat. Ob das Ticket gültig ist, zeigt die anschließende Prüfung. Die manuelle Suche bleibt stumm.
 - E-Mail-Adressen werden am Einlass nicht angezeigt.
 
 ## Buchungen

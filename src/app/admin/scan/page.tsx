@@ -10,6 +10,7 @@ import AdmissionTicket from '@/components/admin/AdmissionTicket'
 import { admittedSeats } from '@/lib/tickets'
 import { useAdminData } from '@/components/admin/useAdminData'
 import { extractAdminTicketCode } from '@/lib/admin-ticket-code'
+import { createScanBeep } from '@/lib/scan-beep'
 import { byName, currentPerformance, databaseTime, guestCounts, initials, matchesGuest, performanceColor, seatList } from '@/lib/admin-guests'
 
 type Filter = 'open' | 'in' | 'all'
@@ -34,6 +35,15 @@ export default function AdmissionPage() {
   const [busy, setBusy] = useState<string | null>(null)
   const [toast, setToast] = useState<Toast | null>(null)
   const [actionError, setActionError] = useState('')
+  const [scanBeep] = useState(createScanBeep)
+
+  useEffect(() => () => scanBeep.dispose(), [scanBeep])
+
+  function openScanner() {
+    scanBeep.prepare()
+    setActionError('')
+    setSheet({ kind: 'camera' })
+  }
 
   // Chosen once: the list must not jump to the next show while someone is working in it.
   if (!playId && plays.length) setPlayId(currentPerformance(plays)!.id)
@@ -97,10 +107,11 @@ export default function AdmissionPage() {
   }, [])
 
   const readCode = useCallback((text: string) => {
+    scanBeep.play()
     const ticketCode = extractAdminTicketCode(text)
     if (ticketCode) void lookUp(ticketCode, true)
     else setSheet({ kind: 'problem', message: 'Das ist kein Ticket-Code dieses Theaters.', scanned: true })
-  }, [lookUp])
+  }, [lookUp, scanBeep])
 
   const openGuest = (id: string) => { setActionError(''); setSheet({ kind: 'guest', id, scanned: false }) }
   const undo = toast?.undo
@@ -145,7 +156,7 @@ export default function AdmissionPage() {
     <div className='admin-page admin-page-narrow admin-admission'>
       <header className='admin-heading'>
         <h1>Einlass</h1>
-        <button type='button' className='admin-button admin-button-primary' onClick={() => { setActionError(''); setSheet({ kind: 'camera' }) }}>
+        <button type='button' className='admin-button admin-button-primary' onClick={openScanner}>
           QR scannen
         </button>
       </header>
@@ -239,7 +250,7 @@ export default function AdmissionPage() {
           )}
           {sheet.kind !== 'camera' && sheet.kind !== 'loading' && sheet.scanned && (
             <button type='button' className='admin-button admin-button-primary admin-button-block'
-              onClick={() => { setActionError(''); setSheet({ kind: 'camera' }) }}>Nächstes Ticket scannen</button>
+              onClick={openScanner}>Nächstes Ticket scannen</button>
           )}
         </AdminSheet>
       )}
