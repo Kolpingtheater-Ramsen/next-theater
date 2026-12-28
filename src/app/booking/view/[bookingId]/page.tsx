@@ -4,7 +4,7 @@ import { useInitialRequest } from '@/lib/use-initial-request'
 import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
-import { QRCodeSVG } from 'qrcode.react'
+import TicketQr from '@/components/booking/TicketQr'
 import ConfirmDialog from '@/components/booking/ConfirmDialog'
 import TicketSeatMap from '@/components/booking/TicketSeatMap'
 import TicketSupportNotice from '@/components/booking/TicketSupportNotice'
@@ -94,7 +94,10 @@ export default function BookingViewPage() {
       <div className={`ticket-status ${booking.status === 'cancelled' ? 'cancelled' : ''}`}>{status}</div>
       <div className='ticket-stub-body'>
         <div className='ticket-stub-details'><dl><div><dt>Vorstellung</dt><dd>{formatDay(play.date, true)}<br/><strong>{play.time} Uhr</strong>{play.duration_minutes ? ` · ca. ${play.duration_minutes} Minuten` : ''}</dd></div><div><dt>Spielort</dt><dd>{play.venue || DEFAULT_VENUE}</dd></div><div><dt>Reserviert für</dt><dd>{booking.name}</dd></div><div><dt>Deine Plätze</dt><dd><div className='ticket-chips'>{booking.seats.length ? booking.seats.map(seat => <span className='ticket-chip' key={seat}>{seatLabel(seat)}</span>) : 'Keine reservierten Plätze'}</div></dd></div></dl></div>
-        <div className='ticket-stub-qr'>{valid && booking.admission_token ? <><div className='ticket-qr'><QRCodeSVG value={admissionCode(booking.admission_token)} size={200} level='M' title='QR-Code für den Einlass'/></div><p>Am Einlass vorzeigen.<br/>{partial ? 'Noch gültig für' : 'Gültig für'} {remaining} {remaining === 1 ? 'Person' : 'Personen'}.</p></> : <p>{booking.status === 'cancelled' ? 'Dieses Ticket ist nicht mehr gültig.' : booking.status === 'checked_in' ? 'Viel Freude bei der Vorstellung!' : 'Bitte wende dich an das Team am Einlass.'}</p>}</div>
+        <div className='ticket-stub-qr'>{valid && booking.admission_token ? <>
+          <TicketQr value={admissionCode(booking.admission_token)} />
+          <p>Am Einlass vorzeigen.<br/>{partial ? 'Noch gültig für' : 'Gültig für'} {remaining} {remaining === 1 ? 'Person' : 'Personen'}.</p>
+        </> : <p>{booking.status === 'cancelled' ? 'Dieses Ticket ist nicht mehr gültig.' : booking.status === 'checked_in' ? 'Viel Freude bei der Vorstellung!' : 'Bitte wende dich an das Team am Einlass.'}</p>}</div>
       </div>
       {booking.status !== 'cancelled' && <TicketSeatMap capacity={play.total_seats} seats={booking.seats} />}
     </article>

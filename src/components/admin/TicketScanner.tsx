@@ -1,7 +1,38 @@
 'use client'
 
 import { useEffect, useId, useRef, useState } from 'react'
-import { Html5Qrcode } from 'html5-qrcode'
+import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode'
+import { BaseLoggger } from 'html5-qrcode/esm/core'
+import { ZXingHtml5QrcodeDecoder } from 'html5-qrcode/esm/zxing-html5-qrcode-decoder'
+import { boostQrContrast } from '@/lib/qr-contrast'
+
+const formats = [Html5QrcodeSupportedFormats.QR_CODE]
+
+// Reuse the scanner's bundled decoder on a local copy of a missed frame.
+// The camera preview and the ordinary scan path stay untouched.
+function contrastReader(elementId: string, onRead: (text: string) => void) {
+  let nextAttempt = performance.now() + 350
+  const decoder = new ZXingHtml5QrcodeDecoder(formats, false, new BaseLoggger(false))
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 384
+  const context = canvas.getContext('2d', { willReadFrequently: true })
+  return () => {
+    if (!context || performance.now() < nextAttempt) return
+    nextAttempt = performance.now() + 350
+    const video = document.getElementById(elementId)?.querySelector('video')
+    if (!video || video.readyState < 2) return
+    const { videoWidth: w, videoHeight: h } = video
+    const side = Math.min(w, h)
+    if (!side) return
+    try {
+      context.drawImage(video, (w - side) / 2, (h - side) / 2, side, side, 0, 0, canvas.width, canvas.height)
+      const frame = context.getImageData(0, 0, canvas.width, canvas.height)
+      boostQrContrast(frame)
+      context.putImageData(frame, 0, 0)
+      void decoder.decodeAsync(canvas).then(result => onRead(result.text), () => {})
+    } catch { /* The camera can stop or switch while reading a frame. */ }
+  }
+}
 
 function cameraMessage(error: unknown) {
   const text = error instanceof Error ? error.message : String(error)
@@ -41,12 +72,20 @@ export default function TicketScanner({ onRead }: { onRead: (text: string) => vo
         }
         if (cancelled) return
         active.current = id
-        scanner = new Html5Qrcode(elementId)
-        await scanner.start(id, { fps: 10, qrbox: { width: 230, height: 230 } }, text => {
+        scanner = new Html5Qrcode(elementId, { formatsToSupport: formats, verbose: false })
+        function read(text: string) {
           if (done || cancelled) return
           done = true
           report.current(text)
-        }, () => {})
+        }
+        const retry = contrastReader(elementId, read)
+        const qrbox = (width: number, height: number) => {
+          const size = Math.floor(Math.min(width, height) * 0.84)
+          return { width: size, height: size }
+        }
+        await scanner.start(id, { fps: 10, qrbox }, read, () => {
+          if (!done && !cancelled) retry()
+        })
         if (!cancelled) setError('')
       } catch (reason) {
         if (!cancelled) setError(cameraMessage(reason))

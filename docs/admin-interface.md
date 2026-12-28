@@ -14,6 +14,7 @@ Mit einer gültigen Sitzung öffnet `/admin` direkt die Buchungen. Die Anmeldung
 - Die Liste aktualisiert sich alle zehn Sekunden. Unter „Da“ stehen die zuletzt Eingelassenen oben.
 - Die Kamera startet erst nach Klick auf „QR scannen“. Ein eingefügter Ticketlink oder `KTR1:`-Code im Suchfeld öffnet ebenfalls das Ticket. Ein Scan checkt nie selbst ein; bei falscher Vorstellung ist ein zweiter, ausdrücklich benannter Klick nötig.
 - Ein kurzer Doppelton bestätigt, dass die Kamera den QR-Code gelesen hat. Ob das Ticket gültig ist, zeigt die anschließende Prüfung. Die manuelle Suche bleibt stumm.
+- Bei blassen Codes verstärkt der Scanner automatisch den Kontrast. Die Kamerabilder bleiben auf dem Gerät. Auf der Ticketseite lässt sich der Code durch Antippen vergrößern. Falls nötig, die Bildschirmhelligkeit erhöhen und den weißen Rand vollständig ins Bild nehmen.
 - E-Mail-Adressen werden am Einlass nicht angezeigt.
 
 ## Buchungen
