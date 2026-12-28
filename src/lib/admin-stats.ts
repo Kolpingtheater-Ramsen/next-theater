@@ -2,11 +2,15 @@ import { databaseTime } from './admin-guests'
 import { performanceStart, seatNumbers, SEATS_PER_ROW } from './tickets'
 
 export type StatsPlay = { id: string; display_date: string; date: string; time: string; timezone: string | null; total_seats: number }
-export type StatsBooking = {
-  play_id: string; status: 'confirmed' | 'cancelled' | 'checked_in'
-  created_at: string; cancelled_at: string | null; checked_in_at: string | null
+type SizeChange = { at: string; before: number; after: number }
+type BookingHistory = {
+  play_id: string; created_at: string; cancelled_at: string | null; changes: SizeChange[]
+}
+type ActiveBooking = BookingHistory & {
+  status: 'confirmed' | 'checked_in'; checked_in_at: string | null
   seats: number[]; admissionTimes: string[]; guest: number; email_status: string; wallet: boolean
 }
+export type StatsBooking = ActiveBooking | (BookingHistory & { status: 'cancelled' })
 export type StatsData = { plays: StatsPlay[]; bookings: StatsBooking[] }
 
 // No names or addresses leave the server: "guest" is only a counter to tell people apart.
@@ -14,19 +18,30 @@ export async function loadStatsData(db: D1Database): Promise<StatsData> {
   const [plays, bookings] = await db.batch([
     db.prepare('SELECT id, display_date, date, time, timezone, total_seats FROM plays ORDER BY date, time'),
     db.prepare(`SELECT b.play_id, b.status, b.created_at, b.cancelled_at, b.checked_in_at, b.email_status, b.wallet_issued,
-      lower(trim(b.email)) AS email,
+      b.seat_changes, CASE WHEN b.status <> 'cancelled' THEN lower(trim(b.email)) ELSE '' END AS email,
       (SELECT group_concat(COALESCE(s.checked_in_at, CASE WHEN b.status = 'checked_in' THEN b.checked_in_at END))
         FROM booked_seats s WHERE s.booking_id = b.id) AS times,
       (SELECT group_concat(s.seat_number) FROM booked_seats s WHERE s.booking_id = b.id) AS seats
       FROM bookings b ORDER BY b.created_at`),
   ])
   const guests = new Map<string, number>()
-  type Row = Omit<StatsBooking, 'seats' | 'guest' | 'wallet' | 'admissionTimes'> & { email: string; seats: string | null; times: string | null; wallet_issued: number }
+  type Row = Omit<BookingHistory, 'changes'> & {
+    status: StatsBooking['status']; seat_changes: string; checked_in_at: string | null
+    email: string; email_status: string; seats: string | null; times: string | null; wallet_issued: number
+  }
   return {
     plays: plays.results as StatsPlay[],
-    bookings: (bookings.results as Row[]).map(({ email, seats, times, wallet_issued, ...row }) => {
+    bookings: (bookings.results as Row[]).map(row => {
+      const { play_id, created_at, cancelled_at, status, seat_changes, email, seats, times } = row
+      const changes: SizeChange[] = JSON.parse(seat_changes)
+      const history = { play_id, created_at, cancelled_at, changes }
+      if (status === 'cancelled') return { ...history, status }
       if (!guests.has(email)) guests.set(email, guests.size + 1)
-      return { ...row, guest: guests.get(email)!, wallet: !!wallet_issued, admissionTimes: times?.split(',') ?? [], seats: seats ? String(seats).split(',').map(Number) : [] }
+      return {
+        ...history, status, guest: guests.get(email)!, wallet: !!row.wallet_issued,
+        checked_in_at: row.checked_in_at, email_status: row.email_status,
+        admissionTimes: times?.split(',') ?? [], seats: seats ? String(seats).split(',').map(Number) : [],
+      }
     }),
   }
 }
@@ -42,8 +57,8 @@ const berlin = new Intl.DateTimeFormat('en-GB', {
 })
 
 // Days and hours as people at the theatre experienced them, not in the database's UTC.
-function localTime(value: string) {
-  const parts = Object.fromEntries(berlin.formatToParts(databaseTime(value)).map(part => [part.type, part.value]))
+function localTime(value: string | number) {
+  const parts = Object.fromEntries(berlin.formatToParts(typeof value === 'string' ? databaseTime(value) : value).map(part => [part.type, part.value]))
   const date = `${parts.year}-${parts.month}-${parts.day}`
   return { date, hour: Number(parts.hour), weekday: (new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7 }
 }
@@ -59,14 +74,84 @@ function median(values: number[]) {
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2
 }
 
+// Replay changes in order, even within the same day. A performance can sell out
+// and have seats available again by the evening.
+function bookingHistory(scope: StatsPlay[], bookings: StatsBooking[], now: number) {
+  const index = new Map(scope.map((play, i) => [play.id, i]))
+  const performances = scope.map(() => ({
+    firstFull: null as string | null, newSeats: 0, cancellations: 0, cancelledSeats: 0, unknownSizes: 0,
+  }))
+  const events: { time: number; play: number; delta: number; kind: 'booking' | 'edit' | 'cancel' }[] = []
+  const sizes: number[] = []
+  for (const booking of bookings) {
+    const play = index.get(booking.play_id)!
+    const own = performances[play]
+    const changes = booking.changes ?? []
+    const initial = changes[0]?.before ?? (booking.status === 'cancelled' ? 0 : booking.seats.length)
+    if (initial) sizes.push(initial)
+    events.push({ time: databaseTime(booking.created_at).getTime(), play, delta: initial, kind: 'booking' })
+    for (const { at, before, after } of changes) {
+      if (after > 0) events.push({ time: databaseTime(at).getTime(), play, delta: after - before, kind: 'edit' })
+    }
+    if (booking.status === 'cancelled') {
+      own.cancellations++
+      const last = changes.at(-1)
+      // Old cancellations still have a booking date, even if the seat rows were lost.
+      const released = last ? last.after || last.before : 0
+      if (!released) own.unknownSizes++
+      own.cancelledSeats += released
+      const at = booking.cancelled_at ?? (last?.after === 0 ? last.at : null)
+      if (at) events.push({ time: databaseTime(at).getTime(), play, delta: -released, kind: 'cancel' })
+    }
+  }
+
+  const running = scope.map(() => 0)
+  const days: {
+    date: string; seats: number; bookings: number; cancellations: number
+    added: number[]; released: number; cumulative: number[]
+  }[] = []
+  let newBookings = 0
+  let nextDay: number | undefined
+  // Releases first on timestamp ties so simultaneous rebooking cannot overfill the room.
+  events.sort((a, b) => a.time - b.time || a.delta - b.delta)
+  for (const { time, play, delta, kind } of events) {
+    const date = localTime(time).date
+    const currentDay = dayNumber(date)
+    // Include quiet days so that the time axis is continuous.
+    for (let day = nextDay ?? currentDay; day <= currentDay; day++) {
+      days.push({
+        date: new Date(day * 86_400_000).toISOString().slice(0, 10),
+        seats: 0, bookings: 0, cancellations: 0, added: scope.map(() => 0), released: 0, cumulative: [...running],
+      })
+    }
+    nextDay = currentDay + 1
+    const day = days.at(-1)!
+    const own = performances[play]
+    if (kind === 'booking') day.bookings++
+    if (kind === 'cancel') day.cancellations++
+    if (delta > 0) {
+      day.added[play] += delta
+      day.seats += delta
+    } else day.released -= delta
+    running[play] += delta
+    day.cumulative[play] = running[play]
+    if (running[play] === scope[play].total_seats && !own.firstFull) own.firstFull = date
+    if (time <= now && now - time < 86_400_000) {
+      if (kind === 'booking') newBookings++
+      own.newSeats += Math.max(0, delta)
+    }
+  }
+  return { performances, days, sizes, newBookings }
+}
+
 export function summarize({ plays, bookings }: StatsData, playId = 'all', now = Date.now()) {
   const scope = playId === 'all' ? plays : plays.filter(play => play.id === playId)
   const inScope = new Set(scope.map(play => play.id))
   const all = bookings.filter(booking => inScope.has(booking.play_id))
   const active = all.filter(booking => booking.status !== 'cancelled')
-  const present = (booking: StatsBooking) => booking.status === 'checked_in' ? booking.seats.length : booking.admissionTimes.length
+  const present = (booking: ActiveBooking) => booking.status === 'checked_in' ? booking.seats.length : booking.admissionTimes.length
   const arrivedSeats = sum(active, present)
-  const recent = active.filter(booking => now - databaseTime(booking.created_at).getTime() < 86_400_000)
+  const { performances, days, sizes, newBookings } = bookingHistory(scope, all, now)
 
   const seats = sum(active, booking => booking.seats.length)
   const capacity = sum(scope, play => play.total_seats)
@@ -83,11 +168,15 @@ export function summarize({ plays, bookings }: StatsData, playId = 'all', now = 
     medianGroup: median(active.map(booking => booking.seats.length)) ?? 0,
     guests: perGuest.size,
     repeatGuests: [...perGuest.values()].filter(count => count > 1).length,
-    newBookings: recent.length,
-    newSeats: sum(recent, booking => booking.seats.length),
+    newBookings,
+    newSeats: sum(performances, play => play.newSeats),
     arrivedSeats,
     arrivalRate: ratio(arrivedSeats, seats),
     cancellations: all.length - active.length,
+    cancelledSeats: sum(performances, play => play.cancelledSeats),
+    addedSeats: sum(days, day => day.seats),
+    releasedSeats: sum(days, day => day.released),
+    unknownSizes: sum(performances, play => play.unknownSizes),
     cancellationRate: ratio(all.length - active.length, all.length),
     wallet: active.filter(booking => booking.wallet).length,
     walletRate: ratio(active.filter(booking => booking.wallet).length, active.length),
@@ -95,7 +184,7 @@ export function summarize({ plays, bookings }: StatsData, playId = 'all', now = 
     mailFailed: active.filter(booking => booking.email_status === 'failed').length,
   }
 
-  const perPlay = scope.map(play => {
+  const perPlay = scope.map((play, index) => {
     const own = active.filter(booking => booking.play_id === play.id)
     const taken = sum(own, booking => booking.seats.length)
     const here = sum(own, present)
@@ -110,40 +199,16 @@ export function summarize({ plays, bookings }: StatsData, playId = 'all', now = 
       avgGroup: ratio(taken, own.length),
       arrived: here,
       expected: Math.max(0, taken - here),
-      cancellations: all.filter(booking => booking.play_id === play.id && booking.status === 'cancelled').length,
-      newSeats: sum(recent.filter(booking => booking.play_id === play.id), booking => booking.seats.length),
+      ...performances[index],
     }
   })
-
-  // One entry per calendar day, also the quiet ones; otherwise the time axis lies.
-  const created = all.map(booking => ({ booking, day: dayNumber(localTime(booking.created_at).date) }))
-  const cancelledDays = all.filter(booking => booking.cancelled_at).map(booking => dayNumber(localTime(booking.cancelled_at!).date))
-  const days: { date: string; seats: number; bookings: number; cancellations: number; added: number[]; cumulative: number[] }[] = []
-  if (created.length) {
-    const first = Math.min(...created.map(item => item.day))
-    const last = Math.max(...created.map(item => item.day), ...cancelledDays)
-    const running = scope.map(() => 0)
-    for (let day = first; day <= last; day++) {
-      const own = created.filter(item => item.day === day && item.booking.status !== 'cancelled').map(item => item.booking)
-      const added = scope.map(play => sum(own.filter(booking => booking.play_id === play.id), booking => booking.seats.length))
-      added.forEach((value, index) => { running[index] += value })
-      days.push({
-        date: new Date(day * 86_400_000).toISOString().slice(0, 10),
-        seats: sum(added, value => value),
-        bookings: own.length,
-        cancellations: cancelledDays.filter(value => value === day).length,
-        added,
-        cumulative: [...running],
-      })
-    }
-  }
 
   const hours = Array.from({ length: 24 }, (_, hour) => ({ hour, bookings: 0 }))
   const weekdays = WEEKDAYS.map(label => ({ label, bookings: 0 }))
   const heat = WEEKDAYS.map(() => Array<number>(12).fill(0))
   const leadTimes = LEAD_BINS.map(([label]) => ({ label, bookings: 0 }))
   const showDates = new Map(scope.map(play => [play.id, dayNumber(play.date)]))
-  for (const booking of active) {
+  for (const booking of all) {
     const time = localTime(booking.created_at)
     hours[time.hour].bookings += 1
     weekdays[time.weekday].bookings += 1
@@ -152,9 +217,9 @@ export function summarize({ plays, bookings }: StatsData, playId = 'all', now = 
     leadTimes[LEAD_BINS.findIndex(([, upTo]) => lead <= upTo)].bookings += 1
   }
 
-  const largest = Math.max(5, ...active.map(booking => booking.seats.length))
+  const largest = Math.max(5, ...sizes)
   const groupSizes = Array.from({ length: largest }, (_, index) => {
-    const own = active.filter(booking => booking.seats.length === index + 1)
+    const own = sizes.filter(size => size === index + 1)
     return { size: index + 1, bookings: own.length, seats: own.length * (index + 1) }
   })
 

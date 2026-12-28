@@ -24,7 +24,11 @@ Mit einer gültigen Sitzung öffnet `/admin` direkt die Buchungen. Die Anmeldung
 
 ## Statistik und Termine
 
-- „Buchungen“ und „Storniert“ zählen Buchungen, „Plätze“ und „Gäste da“ zählen Personen.
+- „Aktive Buchungen“, freie Plätze, Saalplan und Einlass zeigen den aktuellen Stand. Eine Stornierung zählt als eine Buchung, auch wenn dabei mehrere Plätze frei werden.
+- Der Verlauf zeigt die Belegung am Ende jedes Tages in Ramsen. Eine Buchung zählt ab dem Buchungstag bis zur Freigabe. Bei Änderungen zählt nur die Differenz der Gruppengröße. Ein reiner Platztausch ändert die Belegung nicht.
+- „Erstmals voll“ nennt auch einen Tag, an dem vorübergehend alle Plätze belegt waren. Das Tagesdiagramm zeigt Buchungen und Rückgaben getrennt, auch wenn dieselben Plätze am gleichen Tag wieder vergeben wurden.
+- Buchungszeit, Vorlauf und ursprüngliche Gruppengröße schließen später stornierte Buchungen ein. Fehlt bei einem älteren Storno die Platzzahl, zählt die Buchung weiterhin bei den Zeitangaben. Die Statistik weist auf die Lücke hin und schätzt keine Plätze.
+- Bei einem Storno liefert die Statistik nur Vorstellung, Status, Zeitpunkte und Änderungen der Gruppengröße. Die Buchungsverwaltung und ihre Löschfristen bleiben unverändert.
 - Vorstellungen lassen sich nur ändern oder löschen, solange sie keine aktiven Buchungen haben.
 - Der Retry-Worker löscht Buchungsdaten automatisch 14 Tage nach der Aufführung. Heruntergeladene CSV-Dateien fallen nicht darunter.
 
@@ -35,5 +39,7 @@ Das Passwort gehört weder in den Quelltext noch in diese Dokumentation. Der SHA
 ## Prüfung
 
 Vor dem Einsatz des Teileinlasses die Migration `0009_seat_admission.sql` einmal anwenden. Bereits vollständig eingelassene Buchungen behalten ihren bisherigen Einlasszeitpunkt. Für neue Eintritte speichert jeder Platz seine eigene Zeit.
+
+Vor der Veröffentlichung der Statistik mit Stornos die Migration `0010_seat_changes.sql` einmal anwenden. Sie ergänzt `bookings.seat_changes` mit einer leeren Liste. Ausschließlich belegte frühere Änderungen nachtragen. Die Migration erzeugt keine historischen Platzzahlen.
 
 `tests/admin-ticket-code.test.mjs` prüft gültige und ungültige Scan- und Texteingaben. `tests/ticket-flow.integration.mjs` läuft ausschließlich gegen eine lokale Testdatenbank und prüft auch, dass der CSV-Export eingecheckte Buchungen bei gesetztem Filter ausschließt. Browserprüfungen umfassen die vier Verwaltungsseiten, Anmeldung, mobile Ansichten, Suche, Einlass und Rücknahme. `tests/admin-guests.test.mjs` prüft Suche, Vorstellungswahl, Statistikzählung und das Löschen stornierter Buchungen. Physisches Scannen mit einer Kamera muss getrennt von manueller Codeeingabe geprüft werden.

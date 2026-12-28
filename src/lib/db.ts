@@ -98,6 +98,11 @@ export async function createBooking(db: D1Database, data: {
   } catch (error) { return { success: false, error: bookingFailure(error) } }
 }
 
+// The version guard on the same UPDATE makes the old size from getBookingById
+// valid for this change. A stale request or a failed seat allocation records nothing.
+const recordSizeChange = `seat_changes = CASE WHEN ?1 = ?2 THEN seat_changes
+  ELSE json_insert(seat_changes, '$[#]', json_object('at', datetime('now'), 'before', ?1, 'after', ?2)) END`
+
 export async function updateBookingSeats(db: D1Database, booking: BookingWithSeats, seats: number[]) {
   const version = booking.version || 0
   const allowed = `EXISTS (SELECT 1 FROM bookings WHERE id = ? AND status = 'confirmed' AND checked_in_at IS NULL AND version = ?)`
@@ -106,8 +111,9 @@ export async function updateBookingSeats(db: D1Database, booking: BookingWithSea
       db.prepare(`DELETE FROM booked_seats WHERE booking_id = ? AND ${allowed}`).bind(booking.id,booking.id,version),
       ...seats.map(seat => db.prepare(`INSERT INTO booked_seats (booking_id,play_id,seat_number) SELECT ?,?,? WHERE ${allowed}`)
         .bind(booking.id,booking.play_id,seat,booking.id,version)),
-      db.prepare(`UPDATE bookings SET version = version + 1, wallet_sync_pending = 1
-        WHERE id = ? AND status = 'confirmed' AND checked_in_at IS NULL AND version = ?`).bind(booking.id,version),
+      db.prepare(`UPDATE bookings SET version = version + 1, wallet_sync_pending = 1, ${recordSizeChange}
+        WHERE id = ?3 AND status = 'confirmed' AND checked_in_at IS NULL AND version = ?4`)
+        .bind(booking.seats.length, seats.length, booking.id, version),
     ])
     return { success: !!results.at(-1)?.meta.changes, error: 'changed' as BookingFailure }
   } catch (error) { return { success: false, error: bookingFailure(error) } }
@@ -116,8 +122,10 @@ export async function updateBookingSeats(db: D1Database, booking: BookingWithSea
 export async function cancelBooking(db: D1Database, booking: BookingWithSeats) {
   const version = booking.version || 0
   const results = await db.batch([
-    db.prepare(`UPDATE bookings SET status = 'cancelled', cancelled_at = datetime('now'), version = version + 1, wallet_sync_pending = 1
-      WHERE id = ? AND status = 'confirmed' AND checked_in_at IS NULL AND version = ?`).bind(booking.id,version),
+    db.prepare(`UPDATE bookings SET status = 'cancelled', cancelled_at = datetime('now'), version = version + 1,
+      wallet_sync_pending = 1, ${recordSizeChange}
+      WHERE id = ?3 AND status = 'confirmed' AND checked_in_at IS NULL AND version = ?4`)
+      .bind(booking.seats.length, 0, booking.id, version),
     db.prepare(`DELETE FROM booked_seats WHERE booking_id = ? AND EXISTS
       (SELECT 1 FROM bookings WHERE id = ? AND status = 'cancelled' AND version = ?)`).bind(booking.id,booking.id,version + 1),
   ])

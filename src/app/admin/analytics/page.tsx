@@ -4,7 +4,7 @@ import { useInitialRequest } from '@/lib/use-initial-request'
 import { useCallback, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
-  Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
+  Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
 import ChartCard, { DataTable } from '@/components/admin/ChartCard'
 import PerformancePicker from '@/components/admin/PerformancePicker'
@@ -90,22 +90,26 @@ export default function StatisticsPage() {
     )
   }
 
-  const stats = summarize(data, playId)
+  const overall = summarize(data)
+  const stats = playId === 'all' ? overall : summarize(data, playId)
   const { totals } = stats
   const scope = data.plays.filter(play => playId === 'all' || play.id === playId)
   const color = (id: string) => performanceColor(data.plays, id)
   const short = (id: string) => shortPerformance(data.plays.find(play => play.id === id)!)
   const accent = playId === 'all' ? 'var(--perf-5)' : color(playId)
+  const cancelledPlaces = totals.unknownSizes ? 'Platzzahl unvollständig'
+    : `${totals.cancelledSeats} ${totals.cancelledSeats === 1 ? 'Platz' : 'Plätze'}`
 
   const timeline = stats.days.map(day => ({
     date: shortDay(day.date),
-    cancellations: day.cancellations,
+    released: -day.released,
     ...Object.fromEntries(scope.flatMap((play, index) => [[`new-${play.id}`, day.added[index]], [`sum-${play.id}`, day.cumulative[index]]])),
   }))
   const capacity = Math.max(0, ...scope.map(play => play.total_seats))
-  const legend = (
+  const legend = (showReleases = false) => (
     <ul className='admin-keys'>
       {scope.map(play => <li key={play.id}><i style={{ background: color(play.id) }} />{short(play.id)}</li>)}
+      {showReleases && <li><i style={{ background: 'var(--admin-bad)' }} />Freigegeben</li>}
     </ul>
   )
 
@@ -128,17 +132,18 @@ export default function StatisticsPage() {
       {error && <p role='alert' className='admin-banner' data-tone='bad'>{error}</p>}
 
       <PerformancePicker plays={data.plays} selected={playId} onSelect={setPlayId}
-        allDetail={`${summarize(data).totals.seats} Plätze`}
-        detail={play => `${summarize(data, play.id).totals.seats}/${play.total_seats} belegt`} />
+        allDetail={`${overall.totals.seats} Plätze`}
+        detail={play => `${overall.perPlay.find(item => item.id === play.id)!.seats}/${play.total_seats} belegt`} />
 
       <dl className='admin-tiles'>
         <Tile hue='var(--perf-4)' label='Reservierte Plätze' value={number(totals.seats)} note={`von ${totals.capacity} · ${percent(totals.occupancy)} ausgelastet`} share={totals.occupancy} />
         <Tile hue='var(--perf-3)' label='Noch frei' value={number(totals.free)} note={`bei ${scope.length} ${scope.length === 1 ? 'Vorstellung' : 'Vorstellungen'}`} />
-        <Tile hue='var(--perf-1)' label='Buchungen' value={number(totals.bookings)} note={`+${totals.newBookings} (${totals.newSeats} Plätze) in 24 h`} />
+        <Tile hue='var(--perf-1)' label='Aktive Buchungen' value={number(totals.bookings)} note={`${totals.bookings + totals.cancellations} insgesamt · ${totals.newBookings} neu in 24 h`} />
         <Tile hue='var(--perf-2)' label='Ø Gruppengröße' value={number(totals.avgGroup, 1)} note={`Median ${number(totals.medianGroup, 1)} Personen`} />
         <Tile hue='var(--perf-5)' label='Verschiedene Gäste' value={number(totals.guests)} note={`${totals.repeatGuests} mit mehreren Buchungen`} />
         <Tile hue='var(--perf-6)' label='Gäste da' value={number(totals.arrivedSeats)} note={`${percent(totals.arrivalRate)} der reservierten Plätze`} share={totals.arrivalRate} />
-        <Tile hue='var(--perf-8)' label='Stornierungen' value={number(totals.cancellations)} note={`${percent(totals.cancellationRate)} aller Buchungen`} />
+        <Tile hue='var(--perf-8)' label='Stornierungen' value={number(totals.cancellations)}
+          note={`${percent(totals.cancellationRate)} aller Buchungen · ${cancelledPlaces}`} />
         <Tile hue='var(--perf-7)' label='Wallet-Tickets' value={number(totals.wallet)} note={`${percent(totals.walletRate)} der Buchungen`} share={totals.walletRate} />
         <Tile hue='var(--perf-4)' label='Ticketmails verschickt' value={number(totals.mailSent)} note={totals.mailFailed ? `${totals.mailFailed} fehlgeschlagen – siehe Buchungen` : 'keine fehlgeschlagen'} />
       </dl>
@@ -147,7 +152,11 @@ export default function StatisticsPage() {
         <ul className='admin-fill'>
           {stats.perPlay.map(play => (
             <li key={play.id} style={{ '--c': color(play.id) } as React.CSSProperties}>
-              <p><strong>{short(play.id)}</strong><span>{play.seats}/{play.total} · {percent(play.occupancy)}</span></p>
+              <p>
+                <strong>{short(play.id)}</strong>
+                {play.firstFull && !play.unknownSizes && <span className='admin-muted'>Erstmals voll am {shortDay(play.firstFull)}</span>}
+                <span>{play.seats}/{play.total} · {percent(play.occupancy)}</span>
+              </p>
               <div className='admin-stack' role='img' aria-label={`${play.arrived} da, ${play.expected} reserviert, ${play.free} frei`}>
                 {play.arrived > 0 && <i data-part='arrived' style={{ flexGrow: play.arrived }} />}
                 {play.expected > 0 && <i data-part='expected' style={{ flexGrow: play.expected }} />}
@@ -161,50 +170,67 @@ export default function StatisticsPage() {
           <li><i style={{ background: 'linear-gradient(90deg, var(--perf-1), var(--perf-2), var(--perf-3), var(--perf-4))' }} />reserviert (Farbe der Vorstellung)</li>
           <li><i style={{ background: 'var(--admin-line)' }} />frei</li>
         </ul>
-        <DataTable head={['Termin', 'Plätze', 'Frei', 'Quote', 'Buchungen', 'Ø Gruppe', 'Neu 24 h', 'Da', 'Storno']}
-          rows={stats.perPlay.map(play => [short(play.id), play.seats, play.free, percent(play.occupancy), play.bookings, number(play.avgGroup, 1), play.newSeats, play.arrived, play.cancellations])} />
+        <DataTable head={['Termin', 'Plätze', 'Frei', 'Quote', 'Aktive Buchungen', 'Ø Gruppe', 'Neu 24 h', 'Da', 'Stornos', 'Stornierte Plätze']}
+          rows={stats.perPlay.map(play => [short(play.id), play.seats, play.free, percent(play.occupancy), play.bookings, number(play.avgGroup, 1), play.newSeats, play.arrived, play.cancellations, play.unknownSizes ? 'unvollständig' : play.cancelledSeats])} />
       </ChartCard>
 
       {timeline.length === 0 ? <p className='admin-empty'>Verläufe erscheinen mit der ersten Buchung.</p> : (
         <>
-          <ChartCard title='Wie schnell füllt sich der Saal?' hint='Heute reservierte Plätze, aufaddiert nach dem Tag der Buchung. Die Linie oben ist ausverkauft.'
+          {totals.unknownSizes > 0 && (
+            <p className='admin-banner' role='note'>
+              {totals.unknownSizes === 1 ? 'Bei einem älteren Storno fehlt die Platzzahl.' : `Bei ${totals.unknownSizes} älteren Stornos fehlt die Platzzahl.`}
+              {' '}Diese Buchungen zählen bei den Buchungszeiten mit. Im Platzverlauf und bei den Gruppengrößen fehlen sie.
+            </p>
+          )}
+          <ChartCard title='Wie schnell füllt sich der Saal?' hint='Belegte Plätze am Tagesende. Freigegebene Plätze zählen bis zur Stornierung oder Änderung mit.'
             table={{ head: ['Tag', ...scope.map(play => short(play.id))], rows: stats.days.map(day => [shortDay(day.date), ...day.cumulative]) }}>
             <Chart tall>
               <LineChart data={timeline} margin={{ top: 12, right: 8, bottom: 0, left: -26 }}>
                 {grid}
-                <XAxis dataKey='date' minTickGap={16} {...axis} />
+                <XAxis dataKey='date' interval='preserveStartEnd' minTickGap={16} {...axis} />
                 <YAxis allowDecimals={false} domain={[0, capacity]} {...axis} axisLine={false} />
                 <Tooltip {...tooltip} cursor={{ stroke: 'var(--admin-muted)' }} />
                 <ReferenceLine y={capacity} stroke='var(--admin-muted)' />
                 {scope.map(play => (
-                  <Line key={play.id} type='linear' dataKey={`sum-${play.id}`} name={short(play.id)} stroke={color(play.id)}
-                    strokeWidth={2.5} dot={timeline.length < 3} activeDot={{ r: 5 }} />
+                  <Line key={play.id} type='stepAfter' dataKey={`sum-${play.id}`} name={short(play.id)} stroke={color(play.id)}
+                    isAnimationActive={false} strokeWidth={2.5} dot={timeline.length < 3} activeDot={{ r: 5 }} />
                 ))}
               </LineChart>
             </Chart>
-            {legend}
+            {legend()}
           </ChartCard>
 
-          <ChartCard title='Neue Plätze pro Tag'
-            table={{ head: ['Tag', 'Plätze', 'Buchungen', 'Stornos'], rows: stats.days.map(day => [shortDay(day.date), day.seats, day.bookings, day.cancellations]) }}>
+          <ChartCard title='Gebuchte und freigegebene Plätze pro Tag'
+            hint='Neue Plätze stehen über der Nulllinie, Rückgaben darunter. Wird ein Platz erneut gebucht, zählt er wieder als Zugang.'
+            table={{ head: ['Tag', 'Gebucht', 'Freigegeben', 'Saldo', 'Neue Buchungen', 'Stornos'], rows: stats.days.map(day => [shortDay(day.date), day.seats, day.released, day.seats - day.released, day.bookings, day.cancellations]) }}>
+            <p className='admin-summary'>
+              <span><strong>{number(totals.addedSeats)}</strong> {totals.addedSeats === 1 ? 'Platz' : 'Plätze'} gebucht</span>
+              <span><strong>{number(totals.cancelledSeats)}</strong> durch Stornos frei</span>
+              <span><strong>{number(totals.releasedSeats - totals.cancelledSeats)}</strong> durch Änderungen frei</span>
+            </p>
             <Chart tall>
-              <BarChart data={timeline} margin={{ top: 8, right: 4, bottom: 0, left: -26 }}>
+              <BarChart data={timeline} stackOffset='sign' margin={{ top: 8, right: 4, bottom: 0, left: -26 }}>
                 {grid}
-                <XAxis dataKey='date' minTickGap={16} {...axis} />
-                <YAxis allowDecimals={false} {...axis} axisLine={false} />
+                <XAxis dataKey='date' interval='preserveStartEnd' minTickGap={16} {...axis} />
+                <YAxis allowDecimals={false} padding={{ bottom: totals.releasedSeats ? 16 : 0 }} {...axis} axisLine={false} />
                 <Tooltip {...tooltip} />
+                <ReferenceLine y={0} stroke='var(--admin-muted)' />
                 {scope.map(play => (
                   <Bar key={play.id} stackId='day' dataKey={`new-${play.id}`} name={short(play.id)} fill={color(play.id)}
-                    stroke='var(--admin-surface)' strokeWidth={1} maxBarSize={40} />
+                    isAnimationActive={false} stroke='var(--admin-surface)' strokeWidth={1} maxBarSize={40} />
                 ))}
+                <Bar stackId='day' dataKey='released' name='Freigegeben' fill='var(--admin-bad)' maxBarSize={40} isAnimationActive={false}>
+                  <LabelList dataKey='released' position='top' fill='var(--admin-bad)' fontSize={10}
+                    formatter={value => value ? Math.abs(Number(value)) : ''} />
+                </Bar>
               </BarChart>
             </Chart>
-            {legend}
+            {legend(true)}
           </ChartCard>
         </>
       )}
 
-      <ChartCard title='Wann wird gebucht?' hint='Aktive Buchungen nach Wochentag und Uhrzeit, in Zwei-Stunden-Blöcken.'>
+      <ChartCard title='Wann wird gebucht?' hint='Alle Buchungen einschließlich späterer Stornos, nach Wochentag und Uhrzeit in Zweistundenblöcken.'>
         <div className='admin-table-scroll'>
           <table className='admin-heat' style={{ '--c': accent } as React.CSSProperties}>
             <thead><tr><th><span className='sr-only'>Tag</span></th>{Array.from({ length: 12 }, (_, block) => <th key={block}>{block * 2}</th>)}</tr></thead>
@@ -232,11 +258,11 @@ export default function StatisticsPage() {
         <ChartCard title='Nach Wochentag' table={{ head: ['Tag', 'Buchungen'], rows: stats.weekdays.map(item => [item.label, item.bookings]) }}>
           <Counts data={stats.weekdays} x='label' color={accent} interval={0} />
         </ChartCard>
-        <ChartCard title='Gruppengrößen' hint='Buchungen nach Zahl der Plätze.'
+        <ChartCard title='Gruppengrößen' hint='Ursprüngliche Gruppengröße bei der Buchung, einschließlich späterer Stornos.'
           table={{ head: ['Personen', 'Buchungen', 'Plätze'], rows: stats.groupSizes.map(item => [item.size, item.bookings, item.seats]) }}>
           <Counts data={stats.groupSizes} x='size' color={accent} interval={0} />
         </ChartCard>
-        <ChartCard title='Wie früh wird gebucht?' hint='Tage zwischen Buchung und Vorstellung.'
+        <ChartCard title='Wie früh wird gebucht?' hint='Tage zwischen Buchung und Vorstellung, einschließlich späterer Stornos.'
           table={{ head: ['Tage vorher', 'Buchungen'], rows: stats.leadTimes.map(item => [item.label, item.bookings]) }}>
           <Counts data={stats.leadTimes} x='label' color={accent} interval={0} />
         </ChartCard>

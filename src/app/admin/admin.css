@@ -208,7 +208,9 @@
 .admin-keys li { display: flex; align-items: center; gap: 6px; }
 .admin-keys i { width: 14px; height: 10px; border-radius: 3px; }
 .admin-fill { display: grid; gap: 14px; }
-.admin-fill p { display: flex; justify-content: space-between; gap: 12px; font-size: .85rem; margin-bottom: 5px; font-variant-numeric: tabular-nums; }
+.admin-fill p { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 12px; font-size: .85rem; margin-bottom: 5px; font-variant-numeric: tabular-nums; }
+.admin-fill p > span:last-child { margin-left: auto; }
+.admin-fill p .admin-muted { font-size: .78rem; }
 .admin-stack { display: flex; gap: 2px; height: 18px; border-radius: 6px; overflow: hidden; }
 .admin-stack i { flex-basis: 0; min-width: 3px; }
 .admin-stack [data-part='arrived'] { background: var(--admin-go); }
@@ -247,6 +249,7 @@
   .admin-tiles dd { font-size: 1.8rem; }
   .admin-columns { grid-template-columns: minmax(0, 1fr); }
   .admin-card { padding: 14px; }
+  .admin-fill p .admin-muted { order: 1; width: 100%; }
   .admin-avatar { width: 34px; height: 34px; font-size: .75rem; }
   .admin-bookings li > button { grid-template-columns: auto minmax(0, 1fr) auto; }
   .admin-booking-who { grid-column: 2; }

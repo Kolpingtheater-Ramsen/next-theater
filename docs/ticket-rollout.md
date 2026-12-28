@@ -24,7 +24,9 @@ branch that automatically deploys to production:
    migrations `0006_seat_layout_guard.sql` and `0007_wallet_sync_jobs.sql`.
    Check for `0008_romeo_julia_updates.sql` (schedule change) and
    `0009_seat_admission.sql` (column `booked_seats.checked_in_at`) before
-   deploying per-seat admission. The session lifetime option requires no new columns.
+   deploying per-seat admission. Apply `0010_seat_changes.sql` once before the
+   web release that tracks changes in group size. The session lifetime option
+   requires no new columns.
 4. Deploy the [tested web Worker](workers.md), then check `/booking` and `/api/plays` on the
    production domain. Do not create real reservations as an automated smoke test.
 
@@ -35,6 +37,14 @@ existing rows. The admin page checks for a valid session before showing the logi
 form. The default lifetime is 24 hours. An explicit opt-in extends new sessions
 to 30 days. Logout revokes the current session. Existing private management URLs remain
 valid. New QR codes contain an admission token instead of the management URL.
+
+Migration 0010 adds an empty JSON array to each booking. Resizing or cancelling
+appends the UTC time and party size before and after the change in the same
+version-checked transaction. A full cancellation ends at zero. No names, codes
+or seat numbers are copied into this history. It is deleted with the booking.
+For older cancellations without a recorded size, only booking and cancellation
+times can be counted. Never replay a real booking or send notifications to
+populate history.
 
 Retain the previous Worker version for application rollback. The schema
 additions can remain in place; do not remove columns or reservations to roll back
