@@ -11,6 +11,8 @@ test('the thank-you page replaces the winter campaign even with the old preview 
     const html = await response.text()
     assert.match(html, /<title>Danke fürs Kommen!/)
     assert.match(html, /data-home-state="post-show"/)
+    assert.match(html, /Eure Theatergruppe/)
+    assert.doesNotMatch(html, /Eure Kreativbühne/)
     assert.match(html, /href="\/gallery"/)
     assert.doesNotMatch(html, /href="\/booking|Plätze reservieren|Reservierung notwendig|Buchungsstart/)
   }

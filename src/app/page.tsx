@@ -9,7 +9,7 @@ import styles from './page.module.css'
 
 const title = 'Danke fürs Kommen! | Kolpingtheater Ramsen'
 const description =
-  'Vier Vorstellungen von „Romeo & Julia“ im Pfarrheim in Ramsen. Die Kreativbühne bedankt sich bei ihrem Publikum und allen, die hinter den Kulissen mitgeholfen haben.'
+  'Vier Vorstellungen von „Romeo & Julia“ im Pfarrheim in Ramsen. Die Theatergruppe bedankt sich bei ihrem Publikum und allen, die hinter den Kulissen mitgeholfen haben.'
 const images = ['/img/banners/romeo-und-julia-2026-poster-wallet.png']
 
 export const metadata: Metadata = {
@@ -76,7 +76,7 @@ export default function Home() {
             <svg width='22' height='22' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='1.6' aria-hidden>
               <path d='M12 21C9 18 2 13.5 2 8a5.5 5.5 0 0 1 10-3 5.5 5.5 0 0 1 10 3c0 5.5-7 10-10 13Z' />
             </svg>
-            Eure Kreativbühne
+            Eure Theatergruppe
           </Link>
         </div>
       </section>

@@ -13,7 +13,7 @@ test('the season ends with a thank-you and a link to the ensemble', () => {
   assert.match(source, /data-booking-state='closed'/)
   assert.match(source, /Danke fürs Kommen!/)
   assert.match(source, /Romeo &amp; Julia · Ein Minidrama/)
-  assert.match(source, /Kreativbühne/)
+  assert.match(source, /Eure Theatergruppe/)
   assert.match(source, /href='\/team'/)
   assert.doesNotMatch(source, /WinterRelease|PremiereCountdown|bookingHref|Plätze reservieren|Reservierung ab/)
 })
