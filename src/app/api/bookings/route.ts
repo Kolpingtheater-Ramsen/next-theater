@@ -1,3 +1,4 @@
+import { ticketingClosed, ticketingEnabled } from '@/lib/ticketing'
 import { getCloudflareContext } from '@opennextjs/cloudflare'
 import { createBooking, getBookingByRequestKey, getBookedSeatsForPlay, getPlayById } from '@/lib/db'
 import { emailConfig, sendBookingConfirmation } from '@/lib/email'
@@ -8,6 +9,7 @@ import { requireAdminAuth } from '@/lib/admin-auth'
 import { isRomeoJuliaPerformance, isWinterReleaseLive } from '@/lib/winter-release'
 
 export async function POST(request: Request) {
+  if (!ticketingEnabled()) return ticketingClosed()
   if (!sameOrigin(request)) return ticketJson({ error: 'Ungültige Anfrage.' },403)
   try {
     const { env } = getCloudflareContext()

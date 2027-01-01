@@ -10,7 +10,7 @@ Die öffentliche Adresse unter `workers.dev` und Versionsvorschauen sind deaktiv
 Der Worker nutzt Next.js 16 über [OpenNext für Cloudflare](https://opennext.js.org/cloudflare/get-started).
 Die statischen Seiten und das Vorschaubild liegen im
 [schreibgeschützten Asset-Cache](https://opennext.js.org/cloudflare/caching).
-Tickets, Vorabreservierung und Verwaltung bleiben dynamisch. Die D1-Bindung
+Die D1-Bindung
 `DB` verweist auf `theater-bookings`. Die Umstellung braucht keine neue Datenbank
 und keine weitere SQL-Migration.
 
@@ -18,6 +18,20 @@ Der getrennte Worker `next-theater-wallet-sync` läuft alle fünf Minuten. Er
 wiederholt ausstehende Wallet-Aktualisierungen und übernimmt die Löschfristen.
 Seine Konfiguration steht in `wrangler.wallet.toml`. Ein Web-Release ändert ihn
 nicht.
+
+## Spielpause nach Romeo & Julia
+
+In `wrangler.toml` ist `TICKETING_ENABLED = "false"` gesetzt. Ohne ausdrückliche
+Freigabe leiten die Ticketseiten und die Verwaltung auf die Dankeseite um.
+Die APIs unter `/api/plays`, `/api/bookings` und `/api/admin` antworten mit
+`410 Gone` und `ticketing_closed`, auch mit Vorschauparameter oder Sitzung.
+Die Schließung ändert keine Buchungen. Der separate Worker löscht sie weiterhin
+14 Tage nach dem jeweiligen Vorstellungsende.
+
+Für lokale Tests kann `TICKETING_ENABLED=true` in `.dev.vars` gesetzt werden.
+Vor der nächsten Spielzeit auch die Texte, Termine, Navigation, Tests und die
+Freigabe in `wrangler.toml` gemeinsam aktualisieren. Ein Rollback auf eine
+Version vor dieser Sperre würde das Ticketsystem wieder erreichbar machen.
 
 ## Entwicklung und Tests
 
@@ -34,6 +48,8 @@ pnpm dev
 `pnpm run worker:verify` führt ESLint und die Unit-Tests aus, baut Next.js und
 OpenNext und startet das Paket in der lokalen Workers-Laufzeit. Der Test legt
 eine eigene temporäre D1-Datenbank und einen zufälligen Testzugang an.
+Zuerst werden die Weiterleitungen und die gesperrten APIs geprüft. Danach
+öffnet der Test das Ticketsystem ausschließlich in der lokalen Laufzeit.
 Die Tests prüfen unter anderem konkurrierende Buchungen, Sitzplatzeinlass,
 Sitzungsablauf, Zugriffsschutz, Weiterleitungen und den statischen Cache.
 Für Wiederholungen mit demselben Paket genügt `pnpm run test:worker`.
@@ -49,8 +65,9 @@ sind automatische Vorschauen ausgeschaltet.
 Für ein manuelles Release aus einem sauberen Checkout gibt es `pnpm run deploy`.
 Vorher den Status laufender Cloudflare-Builds prüfen. Bei einem Release die
 zugehörige Version mit `pnpm exec wrangler deployments status` abgleichen.
-`/booking`, `/api/plays`, `/admin` und `/admin/scan` auf der echten Domain prüfen.
-Ohne gültige Anmeldung leitet `/booking/vorab` auf `/admin?weiter=vorab` um.
+Auf der echten Domain die Startseite, die Weiterleitung von `/booking`,
+`/booking/vorab`, `/admin` und `/admin/scan` auf `/` sowie den Status 410
+von `/api/plays` prüfen.
 Für Tests mit Buchungen und Einlass ausschließlich die lokale Datenbank verwenden.
 
 ## Zugangsdaten
@@ -69,13 +86,9 @@ aktualisieren. Bei einem Passwortwechsel aktive Sitzungen wie in der
    `pnpm exec wrangler deployments list` identifizieren. Ihre Bindungen und
    Secrets müssen noch gültig sein. Mit `pnpm exec wrangler rollback VERSION_ID`
    die Version zurückholen und die Live-Prüfungen wiederholen.
-2. Falls der gesamte Worker ausfällt, vor einem Wechsel die geschützte
-   Admin-Seite und die Termine der bisherigen Pages-Version prüfen.
-   Der Stand beim Wechsel war `26d425eb` mit Git-Stand `c67baae`.
-   Er nutzt dieselbe D1-Datenbank. Solange die Pages-Domain und ihr DNS-Eintrag
-   bestehen und die Version noch zum Schema passt, lässt sich die Worker-Route
-   in der Cloudflare-Zone vorübergehend entfernen. Nach der Reparatur nur
-   `kolpingtheater-ramsen.de/*` wieder mit `next-theater` verbinden.
+2. Bei einem Ausfall während der Spielpause die letzte geprüfte Version
+   mit geschlossenen Ticketseiten verwenden. Alte Pages-Versionen enthalten
+   die Sperre nicht.
 3. Alte Deployments können frühere Zugangsdaten enthalten. Bei einer
    Schlüsselrotation die Rückfallversion aktualisieren oder stilllegen.
    Für einen Code-Rollback weder Datenbank noch Buchungen zurücksetzen.

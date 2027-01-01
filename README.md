@@ -13,7 +13,7 @@ production route, the separate Wallet worker and the test environment.
 
 ### Key features
 
-- Home hero with blurred backdrop, trailer CTA, and announcement box
+- Post-show thank-you for Romeo & Julia, repertoire and past production galleries
 - About “Chronik” timeline (newest first) and group photo
 - Team
   - Ensemble, Tech & Crew, Former members
@@ -23,7 +23,7 @@ production route, the separate Wallet worker and the test environment.
   - Show list sourced from `src/data/timeline.json`
   - Per‑show masonry layout (CSS columns) using image metadata
   - Lightbox with caption, next/prev, close, download, and a loading spinner
-- Booking System
+- Booking system (closed for the season, including guest links and administration)
   - Online seat reservation with visual seat selection
   - QR code tickets for event check-in
   - Calendar integration (iOS, Android, Desktop)
@@ -45,7 +45,7 @@ pnpm dev
 ```
 
 Open http://localhost:3000. Use a fresh local D1 database on first setup.
-The `.dev.vars.example` file explains how to set a local admin password.
+For local ticket tests set `TICKETING_ENABLED=true` and a test admin password hash in `.dev.vars` as shown in `.dev.vars.example`.
 Keep real mail, Discord and Wallet credentials out of local tests.
 
 The optional Docker image runs a local Wrangler preview with a local D1 database.
@@ -57,7 +57,7 @@ docker run --rm --init -p 127.0.0.1:3000:3000 next-theater-preview
 ```
 
 The build excludes `.dev.vars`, local databases and exports. To test the admin
-login in Docker, create a local-only `.dev.vars` with a test password hash and
+login in Docker, create a local-only `.dev.vars` with `TICKETING_ENABLED=true` and a test password hash and
 add `--mount "type=bind,source=$PWD/.dev.vars,target=/app/.dev.vars,readonly"`
 before the image name.
 

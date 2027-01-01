@@ -16,7 +16,7 @@ const nextConfig: NextConfig = {
         value: "script-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'",
       })
     }
-    return ['/admin/:path*', '/booking/view/:path*', '/booking/vorab'].map(source => ({ source, headers }))
+    return ['/admin/:path*', '/booking/:path*'].map(source => ({ source, headers }))
   },
   async redirects() {
     return [

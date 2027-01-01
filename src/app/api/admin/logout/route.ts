@@ -1,7 +1,9 @@
+import { ticketingClosed, ticketingEnabled } from '@/lib/ticketing'
 import { revokeAdminToken } from '@/lib/admin-auth'
 import { sameOrigin, ticketJson } from '@/lib/ticket-http'
 
 export async function POST(request: Request) {
+  if (!ticketingEnabled()) return ticketingClosed()
   if (!sameOrigin(request)) return ticketJson({ success: false }, 403)
   try {
     await revokeAdminToken(request)

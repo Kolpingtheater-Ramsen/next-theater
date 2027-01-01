@@ -1,8 +1,10 @@
+import { ticketingClosed, ticketingEnabled } from '@/lib/ticketing'
 import { getCloudflareContext } from '@opennextjs/cloudflare'
 import { getBookingById } from '@/lib/db'
 import { emailConfig,sendBookingConfirmation } from '@/lib/email'
 import { rateLimit,sameOrigin,ticketJson } from '@/lib/ticket-http'
 export async function POST(request:Request,{params}:{params:Promise<{id:string}>}) {
+  if (!ticketingEnabled()) return ticketingClosed()
   if(!sameOrigin(request)) return ticketJson({error:'Ungültige Anfrage.'},403)
   try {
     const {env}=getCloudflareContext()

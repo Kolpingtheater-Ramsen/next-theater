@@ -8,17 +8,14 @@ const aboutSource = readFileSync(new URL('../src/app/about/page.tsx', import.met
 const pressSource = readFileSync(new URL('../src/app/presse/page.tsx', import.meta.url), 'utf8')
 const timeline = JSON.parse(readFileSync(new URL('../src/data/timeline.json', import.meta.url), 'utf8'))
 
-test('homepage presents the live Romeo & Julia winter production and gates booking CTA until Dec 1', () => {
-  assert.match(source, /data-home-state='winter-show'/)
-  assert.doesNotMatch(source, /data-home-state='post-show'/)
-  assert.match(source, /Romeo &(?:amp;)? Julia – Ein Minidrama \| Kolpingtheater Ramsen/)
-  assert.match(source, /Ein Minidrama/)
+test('the season ends with a thank-you and a link to the ensemble', () => {
+  assert.match(source, /data-home-state='post-show'/)
+  assert.match(source, /data-booking-state='closed'/)
+  assert.match(source, /Danke fürs Kommen!/)
+  assert.match(source, /Romeo &amp; Julia · Ein Minidrama/)
   assert.match(source, /Kreativbühne/)
-  assert.match(source, /50 Minuten/)
-  assert.match(source, /Eintritt frei/)
-  assert.match(source, /images: \['\/img\/romeo-und-julia-2026-poster\.jpg'\]/)
-  assert.match(source, /Reservierung ab 1\. Dezember/)
-  assert.match(source, /Plätze reservieren/)
+  assert.match(source, /href='\/team'/)
+  assert.doesNotMatch(source, /WinterRelease|PremiereCountdown|bookingHref|Plätze reservieren|Reservierung ab/)
 })
 
 test('homepage uses the established social channel URLs', () => {
@@ -41,17 +38,17 @@ test('homepage preserves the historical productions and repertoire', () => {
   assert.match(source, /<FeaturedProductions items=\{featuredItems\}/)
 })
 
-test('public booking leaves the repeated reservation teaser on the homepage only', () => {
+test('the dormant booking flow keeps the original performance details', () => {
   assert.doesNotMatch(bookingSource, /ROMEO_BOOKING_INTRO|Wähle deinen Wunschtermin/)
-  assert.match(source, /Wähle deinen Wunschtermin und sichere dir kostenlos feste Sitzplätze/)
+  assert.doesNotMatch(source, /Wähle deinen Wunschtermin/)
   assert.match(bookingSource, /<p className='ticket-subtitle'>[^\n]*\{durationMinutes\} Minuten[^\n]*ohne Pause/)
   assert.match(bookingSource, /<span className='ticket-badge'>Eintritt frei<\/span>/)
   assert.match(bookingSource, /<p[^>]*>Pfarrheim in Ramsen \(Klosterhof 7\)<\/p>/)
 })
 
-test('homepage renders the Romeo & Julia FAQ and omits the legacy Creepshow FAQ', () => {
+test('the thank-you page contains no booking FAQ', () => {
   assert.doesNotMatch(source, /@\/data\/faq\.json/)
-  assert.match(source, /id='faq'/)
+  assert.doesNotMatch(source, /romeo-faq|id='faq'/)
 })
 
 test('homepage preserves non-current-show sections', () => {

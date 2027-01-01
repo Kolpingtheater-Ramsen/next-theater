@@ -1,3 +1,4 @@
+import { ticketingClosed, ticketingEnabled } from '@/lib/ticketing'
 import { getCloudflareContext } from '@opennextjs/cloudflare'
 import { getBookingById, cancelBooking, getBookedSeatsForPlay, updateBookingSeats } from '@/lib/db'
 import { emailConfig, sendCancellationConfirmation, sendBookingModification } from '@/lib/email'
@@ -8,6 +9,7 @@ import { syncWalletPass, walletConfigured } from '@/lib/google-wallet'
 
 type Context = { params: Promise<{ id:string }> }
 export async function GET(_request: Request,{params}:Context) {
+  if (!ticketingEnabled()) return ticketingClosed()
   try {
     const {env} = getCloudflareContext()
     const booking = await getBookingById(env.DB,(await params).id)
@@ -18,6 +20,7 @@ export async function GET(_request: Request,{params}:Context) {
 }
 
 async function change(request:Request,{params}:Context,cancel:boolean) {
+  if (!ticketingEnabled()) return ticketingClosed()
   if (!sameOrigin(request)) return ticketJson({error:'Ungültige Anfrage.'},403)
   try {
     const {env,ctx} = getCloudflareContext()

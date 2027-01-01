@@ -1,0 +1,112 @@
+.stage {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  align-items: center;
+  min-height: min(52vw, 42rem);
+  background: radial-gradient(ellipse at 60% 48%, #291a3b, transparent 70%), #0b0813;
+  color: #fff9f3;
+}
+
+/* Only the photograph between the original poster's masthead and lettering. */
+.scene {
+  position: absolute;
+  z-index: -1;
+  width: 68%;
+  right: -3%;
+  aspect-ratio: 905 / 660;
+  --fade-logo: radial-gradient(ellipse 20% 40% at 88% 11%, transparent 52%, #000 95%);
+  mask-image: var(--fade-logo),
+    linear-gradient(90deg, transparent 4%, #000 36%, #000 86%, transparent),
+    linear-gradient(0deg, transparent, #000 21%, #000 90%, transparent);
+  mask-composite: intersect;
+}
+
+.note {
+  width: 49%;
+  padding: clamp(3rem, 6vw, 5rem) 0;
+  margin-left: 6.25%;
+}
+
+.play {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  color: #ffaf71;
+  text-transform: uppercase;
+  font: 600 clamp(.7rem, 1vw, .8rem)/1.5 var(--font-geist-mono), monospace;
+  letter-spacing: .18em;
+}
+
+.play::before {
+  content: '';
+  width: 2.5rem;
+  height: 1px;
+  background: currentColor;
+}
+
+.note h1 {
+  margin: 1.65rem 0 2rem;
+  font-size: min(11.25vw, 9rem);
+  font-weight: 700;
+  letter-spacing: -.035em;
+  line-height: .96;
+}
+
+.note em {
+  display: block;
+  color: #ffaf71;
+  font: italic 400 .57em/1.05 Georgia, 'Times New Roman', serif;
+  letter-spacing: -.035em;
+}
+
+.message {
+  max-width: min(80%, 28rem);
+  color: #ebe5f2;
+  font-size: clamp(1rem, 1.5vw, 1.1875rem);
+  line-height: 1.58;
+  text-wrap: pretty;
+}
+
+.message + .message { margin-top: .8em; }
+
+.signature {
+  display: inline-flex;
+  align-items: center;
+  gap: .75rem;
+  margin-top: 1.65rem;
+  color: #ffbf8f;
+  font: italic 1.4rem/1.5 Georgia, 'Times New Roman', serif;
+  text-underline-offset: .22em;
+}
+
+.signature:hover,
+.signature:focus-visible { text-decoration: underline; }
+
+@media (max-width: 760px) {
+  .stage { text-align: center; }
+
+  .scene {
+    position: relative;
+    width: 100%;
+    max-width: 34rem;
+    right: auto;
+    margin: 0 auto;
+    mask-image: var(--fade-logo), linear-gradient(0deg, transparent, #000 35%),
+      linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+  }
+
+  .note {
+    width: 100%;
+    max-width: 30rem;
+    margin: -1.5rem auto 0;
+    padding: 0 1.25rem 2.5rem;
+  }
+
+  .play { justify-content: center; font-size: clamp(.625rem, 2.55vw, .75rem); }
+  .play::before { display: none; }
+  .note h1 { margin: 1.15rem 0 1.45rem; font-size: min(22vw, 6.5rem); }
+  .message { max-width: none; text-wrap: balance; }
+  .signature { margin-top: 1.2rem; }
+}

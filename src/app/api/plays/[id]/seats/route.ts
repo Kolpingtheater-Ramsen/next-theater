@@ -1,7 +1,9 @@
+import { ticketingClosed, ticketingEnabled } from '@/lib/ticketing'
 import { getCloudflareContext } from '@opennextjs/cloudflare'
 import { getBookedSeatsForPlay,getPlayById } from '@/lib/db'
 import { ticketJson } from '@/lib/ticket-http'
 export async function GET(_request:Request,{params}:{params:Promise<{id:string}>}) {
+  if (!ticketingEnabled()) return ticketingClosed()
   try {
     const db=getCloudflareContext().env.DB, id=(await params).id
     const play=await getPlayById(db,id)

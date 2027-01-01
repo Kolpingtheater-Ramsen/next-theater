@@ -1,3 +1,5 @@
+import { ticketingEnabled } from '@/lib/ticketing'
+import { redirect } from 'next/navigation'
 import type { Metadata } from 'next'
 import AdminNavigation from '@/components/admin/AdminNavigation'
 import './admin.css'
@@ -12,5 +14,6 @@ export const metadata: Metadata = {
 }
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
+  if (!ticketingEnabled()) redirect('/')
   return <div className='admin-area'><AdminNavigation />{children}</div>
 }

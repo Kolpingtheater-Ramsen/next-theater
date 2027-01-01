@@ -32,7 +32,6 @@ const tickets = await loadTs('src/lib/tickets.ts')
 const { seatBlocks } = await loadTs('src/lib/seat-policy.ts')
 const { renderBookingEmail } = await loadTs('src/lib/booking-email.ts')
 
-const homeSource = readFileSync(new URL('../src/app/page.tsx', import.meta.url), 'utf8')
 const bookingPageSource = readFileSync(new URL('../src/app/booking/page.tsx', import.meta.url), 'utf8')
 const bookingFlowSource = readFileSync(new URL('../src/app/booking/BookingFlow.tsx', import.meta.url), 'utf8')
 const bookingComingSoonSource = readFileSync(new URL('../src/app/booking/BookingComingSoon.tsx', import.meta.url), 'utf8')
@@ -81,40 +80,7 @@ test('preview parameter enables winter preview on both localhost and production 
   assert.equal(homeHref(false), '/')
 })
 
-test('homepage configures dynamic rendering, Kreativbuehne branding, 50 min duration, FAQ, support and preview noindex', () => {
-  assert.doesNotMatch(homeSource, /export const runtime = 'edge'/)
-  assert.match(homeSource, /export const dynamic = 'force-dynamic'/)
-  assert.match(homeSource, /data-home-state='winter-show'/)
-  assert.doesNotMatch(homeSource, /data-home-state='post-show'/)
-  assert.match(homeSource, /<WinterReleaseRefresh \/>/)
-  assert.match(homeSource, /Reservierung ab 1\. Dezember/)
-  assert.match(homeSource, /robots:\s*\{\s*index:\s*false,\s*follow:\s*false\s*\}/)
-  assert.match(homeSource, /RomeoJuliaPoster/)
-  assert.match(homeSource, /bookingHref\(preview\)/)
-  assert.match(homeSource, /Kreativbühne/)
-  assert.doesNotMatch(homeSource, /Wintertheater/)
-  assert.match(homeSource, /50 Minuten/)
-  assert.match(homeSource, /Ein Minidrama/)
-  assert.match(homeSource, /verkürzte/)
-  assert.match(homeSource, /78(?: feste)? Plätze/)
-  assert.match(
-    homeSource,
-    /Die kostenlose Online-Sitzplatzreservierung für „Romeo & Julia – Ein Minidrama“ startet am 1\. Dezember 2026 um 00:00 Uhr\. Dauer des Stückes ca\. 50 Minuten ohne Pause\. Dein digitales Ticket erhältst du nach deiner kostenlosen Reservierung direkt per E-Mail\./,
-  )
-  assert.match(homeSource, /Reihen A–H/)
-  assert.match(homeSource, /kolpingtheaterramsen@gmail\.com/)
-  assert.match(homeSource, /romeo-faq\.json/)
-  assert.match(homeSource, /id='faq'/)
-  assert.match(homeSource, /27\./)
-  assert.match(homeSource, /28\./)
-  assert.match(homeSource, /17:00/)
-  assert.match(homeSource, /19:30/)
-  assert.match(homeSource, /Pfarrheim/)
-  assert.match(homeSource, /Klosterhof 7/)
-  assert.match(homeSource, /Eintritt frei/)
-  assert.doesNotMatch(homeSource, /29\.12|29\. Dezember/)
-  assert.doesNotMatch(homeSource, /Dauer: ca\. 50 Minuten · 78 Plätze/)
-  assert.doesNotMatch(homeSource, /nicht das abendfüllende Original/)
+test('the archived winter FAQ keeps the original arrival information', () => {
   assert.ok(Array.isArray(romeoFaq) && romeoFaq.length >= 6)
   const faqSerialized = JSON.stringify(romeoFaq)
   assert.match(faqSerialized, /Einlass beginnt 30 Minuten vor Vorstellungsbeginn/)
@@ -143,10 +109,8 @@ test('booking routes use Kreativbuehne branding, support contact, preview noinde
   assert.doesNotMatch(bookingLayoutSource, /Romeo|romeo-und-julia-2026/i)
 })
 
-test('header gates Tickets via winter-release without useSearchParams and preserves preview links', () => {
-  assert.match(headerSource, /winter-release/)
-  assert.match(headerSource, /homeHref/)
-  assert.doesNotMatch(headerSource, /useSearchParams/)
+test('the public header has no ticket links or timed reopening in either menu', () => {
+  assert.doesNotMatch(headerSource, /winter-release|ticketState|bookingHref|\/booking|Tickets/)
 })
 
 test('D1 migrations configure 4 Romeo & Julia plays with 78 seats and 50 min duration', () => {

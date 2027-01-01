@@ -1,3 +1,4 @@
+import { ticketingClosed, ticketingEnabled } from '@/lib/ticketing'
 import { NextRequest, NextResponse } from 'next/server'
 import { getCloudflareContext } from '@opennextjs/cloudflare'
 import { requireAdminAuth } from '@/lib/admin-auth'
@@ -79,6 +80,7 @@ const createCsvResponse = (bookings: BookingWithSeats[], filenameSuffix: string)
  */
 
 export async function GET(request: NextRequest) {
+  if (!ticketingEnabled()) return ticketingClosed()
   try {
     if (!(await requireAdminAuth(request))) {
       return ticketJson({ success: false, error: 'Bitte melde dich an.' }, 401)

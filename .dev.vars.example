@@ -2,6 +2,8 @@
 # Example generation in a shell without putting the password in its history:
 # read -rs PW; printf '%s' "$PW" | shasum -a 256; unset PW
 ADMIN_PASSWORD_HASH=
+# Set to true only to test bookings and admission on a local database.
+TICKETING_ENABLED=false
 
 # Leave delivery disabled for local tests. Production values are Worker secrets.
 RESEND_API_KEY=

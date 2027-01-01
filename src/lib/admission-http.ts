@@ -1,3 +1,4 @@
+import { ticketingClosed, ticketingEnabled } from './ticketing'
 import { getCloudflareContext } from '@opennextjs/cloudflare'
 import { requireAdminAuth } from './admin-auth'
 import { changeAdmission, getBookingById } from './db'
@@ -6,6 +7,7 @@ import { admissionTicket, readBody, ticketJson } from './ticket-http'
 import { admittedSeats } from './tickets'
 
 export async function handleAdmission(request: Request, entering: boolean) {
+  if (!ticketingEnabled()) return ticketingClosed()
   try {
     if (!(await requireAdminAuth(request))) return ticketJson({ error: 'Bitte melde dich an.' }, 401)
     const { env, ctx } = getCloudflareContext()

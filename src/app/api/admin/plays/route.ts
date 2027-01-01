@@ -1,3 +1,4 @@
+import { ticketingClosed, ticketingEnabled } from '@/lib/ticketing'
 import { getCloudflareContext } from '@opennextjs/cloudflare'
 import { requireAdminAuth } from '@/lib/admin-auth'
 import { readBody, ticketJson } from '@/lib/ticket-http'
@@ -17,6 +18,7 @@ function parsePlay(body: Record<string, unknown>) {
 }
 
 export async function GET(request: Request) {
+  if (!ticketingEnabled()) return ticketingClosed()
   try {
     if (!(await requireAdminAuth(request))) return ticketJson({ success: false, error: 'Bitte melde dich an.' }, 401)
     const result = await getCloudflareContext().env.DB.prepare(`
@@ -39,6 +41,7 @@ const editable = `id = ? AND NOT EXISTS (
 )`
 
 async function change(request: Request) {
+  if (!ticketingEnabled()) return ticketingClosed()
   try {
     if (!(await requireAdminAuth(request))) return ticketJson({ success: false, error: 'Bitte melde dich an.' }, 401)
     const db = getCloudflareContext().env.DB

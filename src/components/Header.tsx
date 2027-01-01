@@ -1,63 +1,17 @@
 "use client"
 
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
 import Image from '@/components/ProgressiveImage'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import ThemeToggle from '@/components/ThemeToggle'
-import {
-  bookingHref,
-  homeHref,
-  MAX_TIMEOUT_MS,
-  shouldShowWinterRelease,
-  WINTER_RELEASE_MS,
-} from '@/lib/winter-release'
 
 export default function Header() {
   const [isMobileOpen, setIsMobileOpen] = useState(false)
-  const pathname = usePathname()
-  const [ticketState, setTicketState] = useState({ live: false, preview: false })
-
-  useEffect(() => {
-    const sync = () => {
-      const params = new URLSearchParams(window.location.search)
-      const next = shouldShowWinterRelease({
-        previewValue: params.get('preview'),
-      })
-      setTicketState((current) =>
-        current.live === next.live && current.preview === next.preview
-          ? current
-          : next,
-      )
-      return next
-    }
-
-    const current = sync()
-    window.addEventListener('popstate', sync)
-
-    let timer: number | undefined
-    if (!current.live) {
-      const delay = WINTER_RELEASE_MS - Date.now()
-      if (delay > 0 && delay <= MAX_TIMEOUT_MS) {
-        timer = window.setTimeout(() => {
-          sync()
-        }, delay + 250)
-      }
-    }
-
-    return () => {
-      window.removeEventListener('popstate', sync)
-      if (timer !== undefined) window.clearTimeout(timer)
-    }
-  }, [pathname])
-
-  const ticketsHref = bookingHref(ticketState.preview)
-  const homeLinkHref = homeHref(ticketState.preview)
 
   return (
     <header className='sticky top-0 z-50 backdrop-blur supports-[backdrop-filter]:bg-site-900/80 bg-site-900/95 border-b border-site-700'>
-      <div className='mx-auto max-w-6xl px-4 py-3 flex items-center gap-4'>
-        <Link href={homeLinkHref} className='flex items-center gap-2 font-semibold text-site-50 flex-1 min-w-0'>
+      <div className='mx-auto max-w-6xl px-4 py-3 flex items-center gap-4 max-[360px]:gap-1.5'>
+        <Link href='/' className='flex items-center gap-2 font-semibold text-site-50 flex-1 min-w-0'>
           <Image
             src='/img/logo.png'
             alt=''
@@ -66,20 +20,12 @@ export default function Header() {
             height={36}
             className='rounded-sm'
           />
-          <span className='truncate'>Kolpingtheater Ramsen</span>
+          <span className='truncate max-[360px]:text-[13px]'>Kolpingtheater Ramsen</span>
         </Link>
         <nav className='ml-auto hidden md:flex items-center gap-6 text-sm'>
-          <Link href={homeLinkHref} className='hover:text-kolping-400 focus:outline-none focus:ring-2 focus:ring-kolping-400 focus:ring-offset-2 focus:ring-offset-site-900 rounded px-1 transition-colors'>
+          <Link href='/' className='hover:text-kolping-400 focus:outline-none focus:ring-2 focus:ring-kolping-400 focus:ring-offset-2 focus:ring-offset-site-900 rounded px-1 transition-colors'>
             Home
           </Link>
-          {ticketState.live && (
-            <Link
-              href={ticketsHref}
-              className='font-semibold text-kolping-400 hover:text-kolping-500 focus:outline-none focus:ring-2 focus:ring-kolping-400 focus:ring-offset-2 focus:ring-offset-site-900 rounded px-1 transition-colors'
-            >
-              Tickets
-            </Link>
-          )}
           <Link href='/about' className='hover:text-kolping-400 focus:outline-none focus:ring-2 focus:ring-kolping-400 focus:ring-offset-2 focus:ring-offset-site-900 rounded px-1 transition-colors'>
             Über uns
           </Link>
@@ -130,18 +76,9 @@ export default function Header() {
       {isMobileOpen && (
         <div id='mobile-menu' className='md:hidden border-t border-site-700'>
           <nav className='mx-auto max-w-6xl px-4 py-3 flex flex-col gap-3 text-sm'>
-            <Link href={homeLinkHref} className='hover:text-kolping-400 focus:outline-none focus:ring-2 focus:ring-kolping-400 rounded px-1 transition-colors' onClick={() => setIsMobileOpen(false)}>
+            <Link href='/' className='hover:text-kolping-400 focus:outline-none focus:ring-2 focus:ring-kolping-400 rounded px-1 transition-colors' onClick={() => setIsMobileOpen(false)}>
               Home
             </Link>
-            {ticketState.live && (
-              <Link
-                href={ticketsHref}
-                className='font-semibold text-kolping-400 hover:text-kolping-500 focus:outline-none focus:ring-2 focus:ring-kolping-400 rounded px-1 transition-colors'
-                onClick={() => setIsMobileOpen(false)}
-              >
-                Tickets
-              </Link>
-            )}
             <Link href='/about' className='hover:text-kolping-400 focus:outline-none focus:ring-2 focus:ring-kolping-400 rounded px-1 transition-colors' onClick={() => setIsMobileOpen(false)}>
               Über uns
             </Link>

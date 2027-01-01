@@ -1,8 +1,10 @@
+import { ticketingClosed, ticketingEnabled } from '@/lib/ticketing'
 import { getCloudflareContext } from '@opennextjs/cloudflare'
 import { verifyAdminPassword, createAdminSession } from '@/lib/admin-auth'
 import { readBody, sameOrigin, rateLimit, ticketJson } from '@/lib/ticket-http'
 
 export async function POST(request: Request) {
+  if (!ticketingEnabled()) return ticketingClosed()
   try {
     if (!sameOrigin(request)) return ticketJson({ success: false, error: 'Ungültige Anfrage.' }, 403)
     const { password, remember } = await readBody(request)

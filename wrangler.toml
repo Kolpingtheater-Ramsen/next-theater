@@ -8,6 +8,9 @@ keep_vars = true
 # The zone owns kolpingtheater-ramsen.de/* -> next-theater. Keep it independent
 # of code releases so routine deployments need no route or DNS permissions.
 
+[vars]
+TICKETING_ENABLED = "false"
+
 [assets]
 directory = ".open-next/assets"
 binding = "ASSETS"

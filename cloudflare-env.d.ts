@@ -10,6 +10,7 @@ declare global {
     ASSETS: Fetcher
     WORKER_SELF_REFERENCE: Fetcher
     DB: D1Database
+    TICKETING_ENABLED?: string
     ADMIN_PASSWORD_HASH?: string
     RESEND_API_KEY?: string
     FROM_EMAIL?: string
