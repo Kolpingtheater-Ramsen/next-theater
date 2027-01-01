@@ -10,7 +10,7 @@ export default function Header() {
 
   return (
     <header className='sticky top-0 z-50 backdrop-blur supports-[backdrop-filter]:bg-site-900/80 bg-site-900/95 border-b border-site-700'>
-      <div className='mx-auto max-w-6xl px-4 py-3 flex items-center gap-4 max-[360px]:gap-1.5'>
+      <div className='mx-auto max-w-6xl px-4 py-3 flex items-center gap-4 max-[380px]:gap-1.5 max-[380px]:px-2'>
         <Link href='/' className='flex items-center gap-2 font-semibold text-site-50 flex-1 min-w-0'>
           <Image
             src='/img/logo.png'
@@ -20,7 +20,7 @@ export default function Header() {
             height={36}
             className='rounded-sm'
           />
-          <span className='truncate max-[360px]:text-[13px]'>Kolpingtheater Ramsen</span>
+          <span className='leading-tight max-[380px]:text-sm max-[340px]:text-[13px]'>Kolpingtheater Ramsen</span>
         </Link>
         <nav className='ml-auto hidden md:flex items-center gap-6 text-sm'>
           <Link href='/' className='hover:text-kolping-400 focus:outline-none focus:ring-2 focus:ring-kolping-400 focus:ring-offset-2 focus:ring-offset-site-900 rounded px-1 transition-colors'>

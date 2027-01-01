@@ -10,9 +10,7 @@ Die öffentliche Adresse unter `workers.dev` und Versionsvorschauen sind deaktiv
 Der Worker nutzt Next.js 16 über [OpenNext für Cloudflare](https://opennext.js.org/cloudflare/get-started).
 Die statischen Seiten und das Vorschaubild liegen im
 [schreibgeschützten Asset-Cache](https://opennext.js.org/cloudflare/caching).
-Die D1-Bindung
-`DB` verweist auf `theater-bookings`. Die Umstellung braucht keine neue Datenbank
-und keine weitere SQL-Migration.
+Die D1-Bindung `DB` verweist auf `theater-bookings`.
 
 Der getrennte Worker `next-theater-wallet-sync` läuft alle fünf Minuten. Er
 wiederholt ausstehende Wallet-Aktualisierungen und übernimmt die Löschfristen.
@@ -27,6 +25,13 @@ Die APIs unter `/api/plays`, `/api/bookings` und `/api/admin` antworten mit
 `410 Gone` und `ticketing_closed`, auch mit Vorschauparameter oder Sitzung.
 Die Schließung ändert keine Buchungen. Der separate Worker löscht sie weiterhin
 14 Tage nach dem jeweiligen Vorstellungsende.
+
+Die frühere Pages-Adresse `next-theater.pages.dev` verweist seit dem
+Deployment `85e68d3e` auf die Hauptdomain. Die Weiterleitung verwirft
+Ticketkennungen und Parameter. Die Pages-API antwortet mit Status 410.
+Ein Wechsel der Hauptadresse erfasst keine älteren Versionsadressen.
+Bei Arbeiten an Pages auch den Zugriff auf `*.next-theater.pages.dev`
+prüfen und den alten Buchungsdienst nicht als Rückfall aktivieren.
 
 Für lokale Tests kann `TICKETING_ENABLED=true` in `.dev.vars` gesetzt werden.
 Vor der nächsten Spielzeit auch die Texte, Termine, Navigation, Tests und die
